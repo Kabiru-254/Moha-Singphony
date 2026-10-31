@@ -1,11 +1,7 @@
+import { InvitationStatusComponent } from '../invitation-status/invitation-status.component';
 import { CommonModule } from '@angular/common';
 
-import {
-  Component,
-  Input,
-  OnDestroy,
-  OnInit
-} from '@angular/core';
+import { Component, Input, OnDestroy, OnInit } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -16,18 +12,16 @@ import {
   Message,
   MessageService,
   MessageType,
-  RecipientRole
+  RecipientRole,
 } from '../../services/message.service';
 
 import {
   MUSICAL_KEYS,
   SetlistSong,
-  SongService
+  SongService,
 } from '../../services/song.service';
 
-import {
-  RealtimeSyncService
-} from '../../services/realtime-sync.service';
+import { RealtimeSyncService } from '../../services/realtime-sync.service';
 
 export interface TeamCue {
   label: string;
@@ -44,13 +38,9 @@ interface CueGroup {
 @Component({
   selector: 'app-team-console',
   standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    RouterLink
-  ],
+  imports: [CommonModule, InvitationStatusComponent, FormsModule, RouterLink],
   templateUrl: './team-console.component.html',
-  styleUrl: './team-console.component.css'
+  styleUrl: './team-console.component.css',
 })
 export class TeamConsoleComponent implements OnInit, OnDestroy {
   @Input() title = '';
@@ -65,12 +55,24 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
   @Input() replyOptions: string[] = [];
   @Input() allowedRecipients: RecipientRole[] | null = null;
 
+  get showInvitation(): boolean {
+    return [
+      RecipientRole.SOUND_TEAM,
+      RecipientRole.DEACON,
+      RecipientRole.PASTOR,
+    ].includes(this.role);
+  }
+  get isSound(): boolean {
+    return this.role === RecipientRole.SOUND_TEAM;
+  }
+
   readonly keys = [...MUSICAL_KEYS];
 
   readonly roleOptions: {
     value: RecipientRole;
     label: string;
   }[] = [
+    { value: RecipientRole.PASTOR, label: 'Pastor' },
     {
       value: RecipientRole.SONG_LEADER,
       label: 'Song leader',
@@ -117,9 +119,7 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
   keyRequested = false;
 
   customText = '';
-  customRecipients: RecipientRole[] = [
-    RecipientRole.SONG_LEADER
-  ];
+  customRecipients: RecipientRole[] = [RecipientRole.SONG_LEADER];
 
   feedback = '';
 
@@ -131,21 +131,21 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
   constructor(
     private messages: MessageService,
     public songs: SongService,
-    public realtime: RealtimeSyncService
+    public realtime: RealtimeSyncService,
   ) {}
 
   ngOnInit(): void {
-    this.groups = [...new Set(
-      this.cues.map(cue => cue.group)
-    )].map(name => ({
-      name,
-      cues: this.cues.filter(cue => cue.group === name)
-    }));
+    this.groups = [...new Set(this.cues.map((cue) => cue.group))].map(
+      (name) => ({
+        name,
+        cues: this.cues.filter((cue) => cue.group === name),
+      }),
+    );
 
     this.subscriptions.add(
       combineLatest([
         this.messages.currentSong$,
-        this.songs.broadcastSetlist$
+        this.songs.broadcastSetlist$,
       ]).subscribe(([state]) => {
         this.state = state;
         this.nextSong = this.songs.getNextSong();
@@ -153,19 +153,17 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
         if (state.currentKey !== '?') {
           this.keyRequested = false;
         }
-      })
+      }),
     );
 
     this.subscriptions.add(
-      this.messages
-        .getMessagesForRole(this.role)
-        .subscribe(message => {
-          if (message.sender === this.role) {
-            return;
-          }
+      this.messages.getMessagesForRole(this.role).subscribe((message) => {
+        if (message.sender === this.role) {
+          return;
+        }
 
-          this.receiveMessage(message);
-        })
+        this.receiveMessage(message);
+      }),
     );
   }
 
@@ -244,9 +242,7 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
     const recipients = this.withSongLeader([request.sender]);
 
     if (!recipients.length) {
-      this.showFeedback(
-        'Your role cannot reply to this sender.'
-      );
+      this.showFeedback('Your role cannot reply to this sender.');
       return;
     }
 
@@ -261,16 +257,12 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
       recipients,
     });
 
-    this.showFeedback(
-      `${text} — to ${this.roleLabel(request.sender)}`
-    );
+    this.showFeedback(`${text} — to ${this.roleLabel(request.sender)}`);
   }
 
   toggleRecipient(role: RecipientRole): void {
     if (role === RecipientRole.ALL) {
-      this.customRecipients = this.customRecipients.includes(
-        RecipientRole.ALL
-      )
+      this.customRecipients = this.customRecipients.includes(RecipientRole.ALL)
         ? []
         : [RecipientRole.ALL];
 
@@ -278,11 +270,11 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
     }
 
     const selected = this.customRecipients.filter(
-      recipient => recipient !== RecipientRole.ALL
+      (recipient) => recipient !== RecipientRole.ALL,
     );
 
     this.customRecipients = selected.includes(role)
-      ? selected.filter(recipient => recipient !== role)
+      ? selected.filter((recipient) => recipient !== role)
       : [...selected, role];
   }
 
@@ -293,9 +285,7 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const recipients = this.withSongLeader(
-      this.customRecipients
-    );
+    const recipients = this.withSongLeader(this.customRecipients);
 
     if (!recipients.length) {
       this.showFeedback('Select a recipient.');
@@ -326,18 +316,14 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
       return String(content.direction).toUpperCase();
     }
 
-    return (
-      content.request ||
-      content.text ||
-      content.instruction ||
-      ''
-    );
+    return content.request || content.text || content.instruction || '';
   }
 
   roleLabel(role: RecipientRole): string {
-    return this.roleOptions.find(
-      option => option.value === role
-    )?.label ?? role.split('_').join(' ');
+    return (
+      this.roleOptions.find((option) => option.value === role)?.label ??
+      role.split('_').join(' ')
+    );
   }
 
   private receiveMessage(message: Message): void {
@@ -347,10 +333,7 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
 
     this.incoming = message;
 
-    this.recent = [
-      message,
-      ...this.recent
-    ].slice(0, 10);
+    this.recent = [message, ...this.recent].slice(0, 10);
 
     // Automatically focus the first incoming request.
     // Later requests do not replace a reply the operator is working on.
@@ -371,10 +354,7 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
 
     const duration = Math.max(
       0,
-      Math.min(
-        4000,
-        (message.expiresAt ?? now + 4000) - now
-      )
+      Math.min(4000, (message.expiresAt ?? now + 4000) - now),
     );
 
     this.incomingTimer = setTimeout(() => {
@@ -382,15 +362,10 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
     }, duration);
   }
 
-  private withSongLeader(
-    recipients: RecipientRole[]
-  ): RecipientRole[] {
+  private withSongLeader(recipients: RecipientRole[]): RecipientRole[] {
     const targets = new Set<RecipientRole>(recipients);
 
-    if (
-      this.copySongLeader &&
-      this.role !== RecipientRole.SONG_LEADER
-    ) {
+    if (this.copySongLeader && this.role !== RecipientRole.SONG_LEADER) {
       targets.add(RecipientRole.SONG_LEADER);
     }
 
@@ -400,7 +375,7 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
         (recipient) =>
           recipient !== RecipientRole.ALL &&
           recipient !== this.role &&
-          this.allowedRecipients!.includes(recipient)
+          this.allowedRecipients!.includes(recipient),
       );
     }
 
@@ -410,7 +385,6 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
 
     return [...targets];
   }
-
 
   private showFeedback(text: string): void {
     this.feedback = text;

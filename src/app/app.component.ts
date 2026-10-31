@@ -1,38 +1,24 @@
+import { DialogModule } from '@angular/cdk/dialog';
+import { CueInboxService } from './services/cue-inbox.service';
+import { DisplayAwakeService } from './services/display-awake.service';
 import { CommonModule } from '@angular/common';
 
-import {
-  Component,
-  OnDestroy,
-  OnInit
-} from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 
-import {
-  Router,
-  RouterOutlet
-} from '@angular/router';
+import { Router, RouterOutlet } from '@angular/router';
 
-import {
-  distinctUntilChanged,
-  Subscription
-} from 'rxjs';
+import { distinctUntilChanged, Subscription } from 'rxjs';
 
-import {
-  RealtimeSyncService
-} from './services/realtime-sync.service';
+import { RealtimeSyncService } from './services/realtime-sync.service';
 
-import {
-  SongService
-} from './services/song.service';
+import { SongService } from './services/song.service';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [
-    CommonModule,
-    RouterOutlet
-  ],
+  imports: [CommonModule, RouterOutlet, DialogModule],
   templateUrl: './app.component.html',
-  styleUrl: './app.component.css'
+  styleUrl: './app.component.css',
 })
 export class AppComponent implements OnInit, OnDestroy {
   title = 'MOHA-Singphony';
@@ -48,12 +34,15 @@ export class AppComponent implements OnInit, OnDestroy {
 
   constructor(
     public realtime: RealtimeSyncService,
+    public inbox: CueInboxService,
+    public awake: DisplayAwakeService,
     private songs: SongService,
-    private router: Router
+    private router: Router,
   ) {}
 
   async ngOnInit(): Promise<void> {
     this.restoreTheme();
+    void this.awake.enable();
     this.watchServiceEnding();
 
     await this.realtime.initFromConfig();
@@ -82,10 +71,7 @@ export class AppComponent implements OnInit, OnDestroy {
     try {
       const savedTheme = localStorage.getItem('theme');
 
-      document.documentElement.classList.toggle(
-        'dark',
-        savedTheme === 'dark'
-      );
+      document.documentElement.classList.toggle('dark', savedTheme === 'dark');
     } catch {
       // The app can still run if browser storage is unavailable.
     }
@@ -93,33 +79,27 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private watchServiceEnding(): void {
     this.subscriptions.add(
-      this.songs.endingAt$.subscribe(endingAt => {
+      this.songs.endingAt$.subscribe((endingAt) => {
         if (endingAt !== null) {
           this.observedClosingCountdown = true;
         }
-      })
+      }),
     );
 
     this.subscriptions.add(
-      this.songs.ended$
-        .pipe(distinctUntilChanged())
-        .subscribe(ended => {
-          if (
-            !ended ||
-            !this.observedClosingCountdown ||
-            this.navigatingHome
-          ) {
-            return;
-          }
+      this.songs.ended$.pipe(distinctUntilChanged()).subscribe((ended) => {
+        if (!ended || !this.observedClosingCountdown || this.navigatingHome) {
+          return;
+        }
 
-          // Allow finishService() to complete all state changes
-          // before flushing the final snapshot to Firebase.
-          queueMicrotask(() => {
-            if (!this.destroyed) {
-              void this.returnHomeAfterSaving();
-            }
-          });
-        })
+        // Allow finishService() to complete all state changes
+        // before flushing the final snapshot to Firebase.
+        queueMicrotask(() => {
+          if (!this.destroyed) {
+            void this.returnHomeAfterSaving();
+          }
+        });
+      }),
     );
   }
 
@@ -160,12 +140,9 @@ export class AppComponent implements OnInit, OnDestroy {
         return;
       }
 
-      await this.router.navigate(
-        ['/role-selection'],
-        {
-          queryParamsHandling: 'preserve'
-        }
-      );
+      await this.router.navigate(['/role-selection'], {
+        queryParamsHandling: 'preserve',
+      });
 
       this.observedClosingCountdown = false;
     } catch {

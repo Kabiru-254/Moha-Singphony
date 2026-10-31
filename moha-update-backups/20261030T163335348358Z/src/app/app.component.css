@@ -1,0 +1,193 @@
+:host {
+  display: block;
+  min-height: 100vh;
+}
+
+.connection-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+
+  padding: 9px 20px;
+
+  border-bottom: 1px solid #d4dfca;
+  background: #eaf0e2;
+  color: #4a6241;
+
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.connection-strip > span {
+  color: #53694a;
+  overflow-wrap: anywhere;
+}
+
+.connection-strip strong {
+  color: #35543a;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.connection-strip .connection-error {
+  color: #974b3a;
+}
+
+.connection-strip button {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 6px 12px;
+
+  border: 1px solid #bdcfae;
+  border-radius: 8px;
+  background: #fffef8;
+  color: #3d5b32;
+
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.connection-strip button:hover:not(:disabled) {
+  background: #f4f8ec;
+  border-color: #94ad82;
+}
+
+.connection-strip button:focus-visible {
+  outline: 3px solid #769669;
+  outline-offset: 3px;
+}
+
+.connection-strip button:disabled {
+  background: #edf1e7;
+  color: #68785e;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .connection-strip {
+    padding: 9px 14px;
+  }
+
+  .connection-strip > span {
+    flex-basis: 100%;
+  }
+
+  .connection-strip button {
+    min-height: 40px;
+  }
+}
+
+.service-alert {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #ffe04745;
+  box-shadow: inset 0 0 0 14px #ffc400;
+  animation: announce-a 1.2s ease-out;
+}
+.service-alert.alternate {
+  animation-name: announce-b;
+}
+.service-alert.urgent {
+  box-shadow: inset 0 0 0 20px #f09a00;
+  background: #ffcb5355;
+}
+.alert-card {
+  max-width: 1000px;
+  width: 100%;
+  padding: clamp(24px, 5vw, 60px);
+  border: 5px solid #704900;
+  border-radius: 24px;
+  background: #fff4a8;
+  color: #382900;
+  text-align: center;
+  box-shadow: 0 15px 90px #0005;
+}
+.alert-card small {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+.alert-card strong {
+  display: block;
+  font-size: clamp(28px, 5vw, 72px);
+  line-height: 1.15;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.alert-card span {
+  font-weight: 800;
+}
+@keyframes announce-a {
+  0% {
+    background: #ffda00b0;
+  }
+  50% {
+    background: #ffe04745;
+  }
+  100% {
+    background: #ffe04745;
+  }
+}
+@keyframes announce-b {
+  0% {
+    background: #ffda00b0;
+  }
+  50% {
+    background: #ffe04745;
+  }
+  100% {
+    background: #ffe04745;
+  }
+}
+.standby-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #152b24;
+  color: #e9efdf;
+}
+.standby-screen button {
+  padding: 16px;
+  border: 0;
+  border-radius: 14px;
+  background: #e3edcf;
+  color: #253d33;
+  font: inherit;
+}
+.standby-orb {
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #b8c995, #456d53);
+  animation: drift 12s ease-in-out infinite alternate;
+}
+.standby-screen h1 {
+  font:
+    40px Georgia,
+    serif;
+}
+@keyframes drift {
+  to {
+    transform: translate(35px, -25px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .service-alert,
+  .standby-orb {
+    animation: none;
+  }
+}

@@ -1,21 +1,4 @@
-<fieldset
-  class="live-page"
-  [disabled]="!realtime.canSend"
->
-  <!-- One incoming alert at a time -->
-  <div
-    *ngIf="incoming"
-    class="incoming"
-    role="alert"
-    aria-atomic="true"
-  >
-    <small>
-      FROM {{ incoming.sender.split('_').join(' ') }}
-    </small>
-
-    <strong>{{ messageText(incoming) }}</strong>
-  </div>
-
+<fieldset class="live-page" [disabled]="!realtime.canSend">
   <header>
     <a
       routerLink="/role-selection"
@@ -30,45 +13,75 @@
       </span>
     </a>
 
-    <div
-      class="broadcast-state"
-      [class.on]="broadcastId"
-    >
+    <div class="broadcast-state" [class.on]="broadcastId">
       <i aria-hidden="true"></i>
 
-      {{
-        broadcastId
-          ? 'Broadcasting · ' + broadcast?.name
-          : 'Spontaneous Worship Mode'
-      }}
+      {{ broadcastId ? "Broadcasting · " + broadcast?.name : "Live Direction" }}
     </div>
+
+    <app-invitation-status [leader]="true"></app-invitation-status>
 
     <a
       routerLink="/song-list-creation"
       queryParamsHandling="preserve"
       class="setlists-link"
     >
-      <span class="material-icons" aria-hidden="true">
-        queue_music
-      </span>
+      <span class="material-icons" aria-hidden="true"> queue_music </span>
 
       Setlists
     </a>
   </header>
 
   <main>
+    <section class="flow-toolbar">
+      <strong>{{
+        state?.isPrayer
+          ? "Prayer in progress"
+          : broadcastId
+            ? "Following the setlist"
+            : "Live Direction"
+      }}</strong>
+      <button *ngIf="broadcastId" type="button" (click)="adhoc()">
+        Leave setlist · keep key
+      </button>
+      <button
+        *ngIf="!broadcastId && songs.suspended"
+        type="button"
+        (click)="resume()"
+      >
+        Resume {{ songs.suspended.setlist.name }}
+      </button>
+      <button
+        *ngIf="!broadcastId && !state?.isPrayer"
+        type="button"
+        (click)="pray()"
+      >
+        Prayer
+      </button>
+      <button
+        *ngIf="!broadcastId && state?.isPrayer"
+        type="button"
+        (click)="finishPrayer()"
+      >
+        Finish prayer
+      </button>
+    </section>
+
     <!-- Persistent service information -->
     <section class="now-playing">
       <div class="song-context">
         <span>
           {{
             state?.currentSection ||
-            (broadcastId ? 'Live setlist' : 'No setlist selected')
+              (broadcastId ? "Live setlist" : "No setlist selected")
           }}
         </span>
 
         <h1>
-          {{ state?.song?.title || 'Spontaneous worship' }}
+          {{
+            state?.song?.title ||
+              (state?.isPrayer ? "Prayer" : "Live Direction")
+          }}
         </h1>
 
         <p *ngIf="state?.song?.notes; else noSongNotes">
@@ -79,32 +92,44 @@
           <p>
             {{
               broadcastId
-                ? 'No notes added for this song.'
-                : 'Choose a key or send a cue to begin.'
+                ? "No notes added for this song."
+                : "Choose a key or send a cue to begin."
             }}
           </p>
         </ng-template>
 
-        <p *ngIf="state?.song?.structure?.length">
-          {{ state?.song?.structure?.join(' · ') }}
+        <div
+          class="song-steps"
+          *ngIf="!state?.isPrayer && state?.song?.steps?.length"
+        >
+          <button
+            *ngFor="let item of state?.song?.steps"
+            type="button"
+            [class.selected]="state?.activeStepId === item.id"
+            (click)="step(item.id)"
+          >
+            <strong>{{ item.label }}</strong
+            ><small>{{ item.instruction }}</small>
+          </button>
+        </div>
+        <p *ngIf="state?.isPrayer">
+          Accompany the next song softly during prayer.
         </p>
       </div>
 
       <div class="key-display">
         <small>CURRENT KEY</small>
-        <strong>{{ state?.currentKey || '?' }}</strong>
+        <strong>{{ state?.currentKey || "?" }}</strong>
       </div>
 
       <div class="up-next">
         <small>
-          {{ songs.nextOverride ? 'UP NEXT · OVERRIDE' : 'UP NEXT' }}
+          {{ songs.nextOverride ? "UP NEXT · OVERRIDE" : "UP NEXT" }}
         </small>
 
-        <strong>{{ nextSong?.title || '—' }}</strong>
+        <strong>{{ nextSong?.title || "—" }}</strong>
 
-        <span *ngIf="nextSong">
-          Key {{ nextSong.liveKey }}
-        </span>
+        <span *ngIf="nextSong"> Key {{ nextSong.liveKey }} </span>
       </div>
     </section>
 
@@ -117,8 +142,8 @@
         </div>
 
         <p>
-          Select a key for this song. Use ±1 to transpose
-          consecutive matching songs in the same section.
+          Select a key for this song. Use ±1 to transpose consecutive matching
+          songs in the same section.
         </p>
       </div>
 
@@ -179,9 +204,7 @@
             <h2>Live cues</h2>
           </div>
 
-          <p>
-            Tap again to repeat a cue and increase its urgency.
-          </p>
+          <p>Tap again to repeat a cue and increase its urgency.</p>
         </div>
 
         <div class="cues">
@@ -197,7 +220,6 @@
       </section>
 
       <aside class="side-column">
-
         <app-projection-share></app-projection-share>
 
         <section class="panel sound-requests">
@@ -250,16 +272,13 @@
             </div>
           </div>
 
-          <ng-container
-            *ngIf="broadcast as liveSetlist; else noBroadcast"
-          >
+          <ng-container *ngIf="broadcast as liveSetlist; else noBroadcast">
             <div class="nav-buttons">
               <button
                 type="button"
                 [disabled]="
                   !liveSetlist.songs.length ||
-                  liveSetlist.songs[0].entryId ===
-                    $any(state?.song)?.entryId
+                  liveSetlist.songs[0].entryId === songs.activeEntryId
                 "
                 (click)="previous()"
               >
@@ -292,9 +311,7 @@
                 (ngModelChange)="setUpNext($event)"
                 aria-label="Choose the next song"
               >
-                <option [ngValue]="null">
-                  Follow setlist order
-                </option>
+                <option [ngValue]="null">Follow setlist order</option>
 
                 <optgroup
                   *ngFor="let section of liveSetlist.sections"
@@ -304,8 +321,7 @@
                     *ngFor="let song of section.songs; let index = index"
                     [ngValue]="song.entryId"
                   >
-                    {{ index + 1 }}. {{ song.title }}
-                    · {{ song.liveKey }}
+                    {{ index + 1 }}. {{ song.title }} · {{ song.liveKey }}
                   </option>
                 </optgroup>
               </select>
@@ -330,13 +346,9 @@
                 <button
                   *ngFor="let song of section.songs; let index = index"
                   type="button"
-                  [class.current]="
-                    song.entryId === $any(state?.song)?.entryId
-                  "
+                  [class.current]="song.entryId === songs.activeEntryId"
                   [attr.aria-current]="
-                    song.entryId === $any(state?.song)?.entryId
-                      ? 'true'
-                      : null
+                    song.entryId === songs.activeEntryId ? 'true' : null
                   "
                   (click)="selectSong(song)"
                 >
@@ -346,12 +358,8 @@
               </div>
             </div>
 
-            <button
-              type="button"
-              class="adhoc-button"
-              (click)="adhoc()"
-            >
-              Switch to ad-hoc
+            <button type="button" class="adhoc-button" (click)="adhoc()">
+              Leave setlist · keep current key
             </button>
           </ng-container>
 
@@ -376,9 +384,7 @@
           </div>
 
           <form (ngSubmit)="sendCustom()">
-            <label for="leader-message">
-              Your message
-            </label>
+            <label for="leader-message"> Your message </label>
 
             <textarea
               id="leader-message"
@@ -389,8 +395,8 @@
             ></textarea>
 
             <span id="recipient-heading" class="recipient-heading">
-      Send to
-    </span>
+              Send to
+            </span>
 
             <div
               class="recipient-options"
@@ -400,15 +406,11 @@
               <label
                 *ngFor="let recipient of recipients"
                 class="recipient-chip"
-                [class.selected]="
-          customRecipients.includes(recipient.value)
-        "
+                [class.selected]="customRecipients.includes(recipient.value)"
               >
                 <input
                   type="checkbox"
-                  [checked]="
-            customRecipients.includes(recipient.value)
-          "
+                  [checked]="customRecipients.includes(recipient.value)"
                   (change)="toggleRecipient(recipient.value)"
                 />
 
@@ -422,10 +424,7 @@
 
             <button
               type="submit"
-              [disabled]="
-        !customText.trim() ||
-        !customRecipients.length
-      "
+              [disabled]="!customText.trim() || !customRecipients.length"
             >
               Send message
             </button>
@@ -441,13 +440,9 @@
             </div>
           </div>
 
-          <p>
-            Play groove at your discretion until done.
-          </p>
+          <p>Play groove at your discretion until done.</p>
 
-          <ng-container
-            *ngIf="remaining === null; else closingCountdown"
-          >
+          <ng-container *ngIf="remaining === null; else closingCountdown">
             <label>
               Countdown in seconds
 
@@ -463,11 +458,7 @@
 
             <button
               type="button"
-              [disabled]="
-                !endSeconds ||
-                endSeconds < 1 ||
-                endSeconds > 600
-              "
+              [disabled]="!endSeconds || endSeconds < 1 || endSeconds > 600"
               (click)="endService()"
             >
               Start closing countdown
@@ -478,35 +469,29 @@
             <strong class="countdown">
               {{
                 remaining === 0
-                  ? 'Finishing service…'
-                  : 'Ending in ' + remaining + ' seconds'
+                  ? "Finishing service…"
+                  : "Ending in " + remaining + " seconds"
               }}
             </strong>
 
             <p>
-              Broadcasting will stop and the screens will
-              return Home. Saved setlists will remain available.
+              Broadcasting will stop and the screens will return Home. Saved
+              setlists will remain available.
             </p>
 
-            <button
-              type="button"
-              (click)="cancelEnding()"
-            >
+            <button type="button" (click)="cancelEnding()">
               Cancel countdown
             </button>
           </ng-template>
         </section>
 
         <!-- Compact incoming history -->
-        <section
-          *ngIf="recent.length"
-          class="panel recent"
-        >
+        <section *ngIf="inbox.recent().length" class="panel recent">
           <h3>Recent incoming</h3>
 
-          <div *ngFor="let message of recent">
+          <div *ngFor="let message of inbox.recent()">
             <strong>
-              {{ message.sender.split('_').join(' ') }}
+              {{ message.sender.split("_").join(" ") }}
             </strong>
 
             <span>{{ messageText(message) }}</span>

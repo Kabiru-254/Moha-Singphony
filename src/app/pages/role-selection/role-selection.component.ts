@@ -2,9 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import {
-  RealtimeSyncService
-} from '../../services/realtime-sync.service';
+import { RealtimeSyncService } from '../../services/realtime-sync.service';
 
 interface RoleOption {
   id: string;
@@ -19,12 +17,9 @@ interface RoleOption {
 @Component({
   selector: 'app-role-selection',
   standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule
-  ],
+  imports: [CommonModule, FormsModule],
   templateUrl: './role-selection.component.html',
-  styleUrl: './role-selection.component.css'
+  styleUrl: './role-selection.component.css',
 })
 export class RoleSelectionComponent implements OnInit {
   roomCode = '';
@@ -41,7 +36,7 @@ export class RoleSelectionComponent implements OnInit {
       description:
         'Prepare the service, guide the songs and communicate with the team.',
       device: 'Phone or tablet',
-      primary: true
+      primary: true,
     },
     {
       id: 'musicians',
@@ -51,7 +46,7 @@ export class RoleSelectionComponent implements OnInit {
       description:
         'Follow the current key, song and live instructions together.',
       device: 'Shared stage screen',
-      primary: true
+      primary: true,
     },
     {
       id: 'sound',
@@ -61,7 +56,7 @@ export class RoleSelectionComponent implements OnInit {
       description:
         'Receive sound requests and communicate with the service team.',
       device: 'Phone or tablet',
-      primary: false
+      primary: false,
     },
     {
       id: 'pianist',
@@ -71,7 +66,7 @@ export class RoleSelectionComponent implements OnInit {
       description:
         'Open your individual musician controls and communication screen.',
       device: 'Phone or tablet',
-      primary: false
+      primary: false,
     },
     {
       id: 'deacon',
@@ -81,15 +76,14 @@ export class RoleSelectionComponent implements OnInit {
       description:
         'Stay connected with the team and help coordinate the service.',
       device: 'Phone or tablet',
-      primary: false
+      primary: false,
     },
     {
       id: 'interpreter',
       name: 'Interpreter',
       icon: 'translate',
       route: '/interpreter',
-      description:
-        'Receive service updates and communicate with the team.',
+      description: 'Receive service updates and communicate with the team.',
       device: 'Personal phone or tablet',
       primary: false,
     },
@@ -98,9 +92,17 @@ export class RoleSelectionComponent implements OnInit {
       name: 'Projection Team',
       icon: 'slideshow',
       route: '/projection-team',
-      description:
-        'Coordinate with the people guiding the service.',
+      description: 'Coordinate with the people guiding the service.',
       device: 'Computer, tablet or phone',
+      primary: false,
+    },
+    {
+      id: 'pastor',
+      name: 'Pastor',
+      icon: 'church',
+      route: '/pastor',
+      description: 'See when to prepare and take the pulpit.',
+      device: 'Phone or tablet',
       primary: false,
     },
   ];
@@ -118,8 +120,7 @@ export class RoleSelectionComponent implements OnInit {
     }
 
     try {
-      this.roomCode =
-        localStorage.getItem('musify:last-room') || '';
+      this.roomCode = localStorage.getItem('musify:last-room') || '';
     } catch {
       this.roomCode = '';
     }
@@ -134,9 +135,7 @@ export class RoleSelectionComponent implements OnInit {
   }
 
   get invitationLink(): string {
-    return this.validRoom
-      ? this.buildUrl('/role-selection')
-      : '';
+    return this.validRoom ? this.buildUrl('/role-selection') : '';
   }
 
   onRoomChanged(): void {
@@ -161,18 +160,12 @@ export class RoleSelectionComponent implements OnInit {
 
     try {
       // Avoid abandoning unconfirmed changes from the current room.
-      if (
-        this.realtime.pending() > 0 ||
-        this.realtime.failed()
-      ) {
+      if (this.realtime.pending() > 0 || this.realtime.failed()) {
         await this.realtime.flush();
       }
 
       try {
-        localStorage.setItem(
-          'musify:last-room',
-          this.selectedRoom
-        );
+        localStorage.setItem('musify:last-room', this.selectedRoom);
       } catch {
         // Remembering the room is optional.
       }
@@ -195,8 +188,7 @@ export class RoleSelectionComponent implements OnInit {
       await navigator.clipboard.writeText(this.invitationLink);
       this.copyMessage = 'Join link copied.';
     } catch {
-      this.copyMessage =
-        'Select and copy the link shown below.';
+      this.copyMessage = 'Select and copy the link shown below.';
     }
   }
 

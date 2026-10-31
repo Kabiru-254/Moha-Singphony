@@ -1,11 +1,5 @@
-<div
-  class="connection-strip"
-  role="status"
-  aria-live="polite"
->
-  <span>
-    {{ realtime.mode() }} · Room: {{ realtime.room() }}
-  </span>
+<div class="connection-strip" role="status" aria-live="polite">
+  <span> {{ realtime.mode() }} · Room: {{ realtime.room() }} </span>
 
   <ng-container *ngIf="realtime.error(); else connectionStatus">
     <strong class="connection-error">
@@ -23,11 +17,7 @@
     </strong>
 
     <strong *ngIf="realtime.connected() && realtime.ready()">
-      {{
-        realtime.pending() > 0
-          ? 'Connected · Saving…'
-          : 'Connected · Saved'
-      }}
+      {{ realtime.pending() > 0 ? "Connected · Saving…" : "Connected · Saved" }}
     </strong>
   </ng-template>
 
@@ -39,6 +29,35 @@
   >
     Retry save
   </button>
+  <button type="button" (click)="awake.enable()">{{ awake.status() }}</button>
+  <button type="button" (click)="awake.enterStandby()">Standby</button>
 </div>
 
 <router-outlet></router-outlet>
+
+<div
+  *ngIf="awake.standby() && !inbox.active()"
+  class="standby-screen"
+  (click)="awake.standby.set(false)"
+>
+  <div class="standby-orb" aria-hidden="true"></div>
+  <h1>MOHA Singphony</h1>
+  <p>Connected · {{ realtime.room() }}</p>
+  <button (click)="awake.standby.set(false)">Return to service</button>
+</div>
+<ng-container *ngIf="inbox.active() as alert">
+  <div
+    *ngIf="inbox.role() !== 'MUSICIAN'"
+    class="service-alert"
+    [class.alternate]="inbox.pulse() % 2 === 0"
+    [class.urgent]="inbox.urgency() > 1"
+    role="alert"
+    aria-atomic="true"
+  >
+    <div class="alert-card">
+      <small>FROM {{ alert.sender.split("_").join(" ") }}</small>
+      <strong>{{ inbox.text(alert) }}</strong
+      ><span *ngIf="inbox.urgency() > 1">REPEATED {{ inbox.urgency() }}×</span>
+    </div>
+  </div>
+</ng-container>

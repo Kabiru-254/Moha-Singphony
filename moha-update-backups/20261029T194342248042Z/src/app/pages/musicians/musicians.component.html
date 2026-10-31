@@ -1,0 +1,114 @@
+<div
+  appViewportHeight
+  class="musician-screen"
+  [class.cue-active]="!!cueText"
+  [class.reinforced]="!!cueText && urgency === 2"
+  [class.urgent]="!!cueText && urgency === 3"
+>
+  <header class="display-header">
+    <span class="section">
+      {{
+        currentSongState?.currentSection ||
+        'Live musicians display'
+      }}
+    </span>
+
+    <nav class="display-controls">
+      <a
+        routerLink="/role-selection"
+        queryParamsHandling="preserve"
+      >
+        Home
+      </a>
+
+      <button type="button" (click)="fullscreen()">
+        Full screen
+      </button>
+    </nav>
+  </header>
+
+  <p
+    *ngIf="fullscreenError"
+    class="fullscreen-error"
+    role="status"
+  >
+    {{ fullscreenError }}
+  </p>
+
+  <main>
+    <section class="key-panel" aria-label="Current key">
+      <small class="key-label">CURRENT KEY</small>
+
+      <strong class="current-key">
+        {{ currentSongState?.currentKey || '?' }}
+      </strong>
+    </section>
+
+    <section class="song-panel">
+      <h1>
+        {{
+          currentSongState?.song?.title ||
+          'Spontaneous worship'
+        }}
+      </h1>
+
+      <div class="song-details">
+        <p
+          *ngIf="currentSongState?.song?.notes"
+          class="song-notes"
+        >
+          {{ currentSongState?.song?.notes }}
+        </p>
+
+        <p
+          *ngIf="currentSongState?.song?.structure?.length"
+          class="structure"
+        >
+          {{ currentSongState?.song?.structure?.join(' · ') }}
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="display-footer">
+    <div *ngIf="nextSong" class="next-song">
+      <small>UP NEXT</small>
+      <strong>{{ nextSong.title }}</strong>
+      <span>{{ nextSong.liveKey }}</span>
+    </div>
+  </footer>
+
+  <!-- These overlays never increase the page height. -->
+  <div class="notifications">
+    <section
+      *ngIf="cueText"
+      class="cue"
+      role="alert"
+      aria-atomic="true"
+    >
+      <span>
+        {{ sender }}
+
+        <b *ngIf="urgency > 1">
+          · {{ urgency === 3 ? 'URGENT' : 'AGAIN' }}
+        </b>
+      </span>
+
+      <strong>{{ cueText }}</strong>
+    </section>
+
+    <aside *ngIf="remaining !== null" class="closing">
+      <strong>
+        Play groove at your discretion until done
+      </strong>
+
+      <span>
+        {{
+          remaining === 0
+            ? 'Finishing service…'
+            : 'Ending in ' + remaining + ' seconds'
+        }}
+      </span>
+    </aside>
+  </div>
+</div>

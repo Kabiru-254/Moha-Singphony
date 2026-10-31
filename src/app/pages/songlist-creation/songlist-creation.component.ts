@@ -1,19 +1,20 @@
+import { ConfirmationService } from '../../shared/confirmation/confirmation.service';
+import { A11yModule } from '@angular/cdk/a11y';
+import { SongStep } from '../../services/message.service';
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
-import {
-  RealtimeSyncService
-} from '../../services/realtime-sync.service';
+import { RealtimeSyncService } from '../../services/realtime-sync.service';
 
 import {
   MUSICAL_KEYS,
   Setlist,
   SetlistSection,
   SetlistSong,
-  SongService
+  SongService,
 } from '../../services/song.service';
 
 interface SongForm {
@@ -21,18 +22,16 @@ interface SongForm {
   key: string;
   notes: string;
   structure: string;
+  steps: SongStep[];
+  kind: 'song' | 'prayer';
 }
 
 @Component({
   selector: 'app-songlist-creation',
   standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    RouterLink
-  ],
+  imports: [CommonModule, A11yModule, FormsModule, RouterLink],
   templateUrl: './songlist-creation.component.html',
-  styleUrl: './songlist-creation.component.css'
+  styleUrl: './songlist-creation.component.css',
 })
 export class SonglistCreationComponent implements OnInit, OnDestroy {
   readonly keys = [...MUSICAL_KEYS];
@@ -42,6 +41,9 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
   broadcastId: string | null = null;
 
   newTitle = '';
+  templateId = 'sunday';
+  templateName = '';
+  addingSection: string | null = null;
   newSectionName = '';
 
   songDrafts: Record<string, SongForm> = {};
@@ -55,32 +57,31 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
   private readonly subscriptions = new Subscription();
 
   constructor(
-    private songs: SongService,
-    public realtime: RealtimeSyncService
+    private confirmation: ConfirmationService,
+    public songs: SongService,
+    public realtime: RealtimeSyncService,
   ) {}
 
   ngOnInit(): void {
     this.subscriptions.add(
-      this.songs.setlists$.subscribe(map => {
+      this.songs.setlists$.subscribe((map) => {
         this.setlists = Object.values(map).sort(
-          (a, b) => b.date.getTime() - a.date.getTime()
+          (a, b) => b.date.getTime() - a.date.getTime(),
         );
-      })
+      }),
     );
 
     this.subscriptions.add(
-      this.songs.setlist$.subscribe(setlist => {
+      this.songs.setlist$.subscribe((setlist) => {
         // Form bindings must not mutate the service's objects.
-        this.active = setlist.id
-          ? structuredClone(setlist)
-          : null;
-      })
+        this.active = setlist.id ? structuredClone(setlist) : null;
+      }),
     );
 
     this.subscriptions.add(
-      this.songs.broadcastSetlistId$.subscribe(id => {
+      this.songs.broadcastSetlistId$.subscribe((id) => {
         this.broadcastId = id;
-      })
+      }),
     );
   }
 
@@ -97,9 +98,9 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       return false;
     }
 
-    return this.songs.snapshot().setlist.songs.some(
-      song => song.entryId === this.editingEntry
-    );
+    return this.songs
+      .snapshot()
+      .setlist.songs.some((song) => song.entryId === this.editingEntry);
   }
 
   createSetlist(): void {
@@ -107,10 +108,7 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.songs.createSetlist({
-      name: this.newTitle.trim(),
-      date: new Date()
-    });
+    this.songs.createFromTemplate(this.newTitle.trim(), this.templateId);
 
     this.newTitle = '';
     this.editingEntry = null;
@@ -138,7 +136,7 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
 
     this.songs.updateSetlist(this.active.id, {
       name,
-      date: new Date(this.active.date)
+      date: new Date(this.active.date),
     });
 
     return true;
@@ -186,39 +184,32 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
     this.songs.setBroadcastSetlist(this.active.id);
 
     await this.confirmSave(
-      applying
-        ? 'Live changes applied.'
-        : 'Setlist is broadcasting.'
+      applying ? 'Live changes applied.' : 'Setlist is broadcasting.',
     );
   }
 
-  deleteSetlist(): void {
+  async deleteSetlist(): Promise<void> {
     if (!this.active || !this.realtime.canSend) {
       return;
     }
 
-    if (!confirm(`Delete "${this.active.name}"?`)) {
+    const id = this.active.id;
+    if (!await this.confirmation.ask({title: 'Delete setlist?', message: `“${this.active.name}” and its service items will be deleted. This cannot be undone.`, action: 'Delete setlist'})) {
       return;
     }
 
-    this.songs.deleteSetlist(this.active.id);
+    if (!this.realtime.canSend || this.active?.id !== id) return;
+    this.songs.deleteSetlist(id);
     this.editingEntry = null;
     this.notice = '';
   }
 
   addSection(): void {
-    if (
-      !this.active ||
-      !this.realtime.canSend ||
-      !this.newSectionName.trim()
-    ) {
+    if (!this.active || !this.realtime.canSend || !this.newSectionName.trim()) {
       return;
     }
 
-    this.songs.addSection(
-      this.active.id,
-      this.newSectionName.trim()
-    );
+    this.songs.addSection(this.active.id, this.newSectionName.trim());
 
     this.newSectionName = '';
     this.notice = '';
@@ -237,49 +228,39 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.songs.renameSection(
-      this.active.id,
-      section.id,
-      name
-    );
+    this.songs.renameSection(this.active.id, section.id, name);
 
     this.notice = '';
   }
 
-  removeSection(section: SetlistSection): void {
+  async removeSection(section: SetlistSection): Promise<void> {
     if (!this.active || !this.realtime.canSend) {
       return;
     }
 
-    if (!confirm(`Remove "${section.name}" and its songs?`)) {
+    const id = this.active.id;
+    if (!await this.confirmation.ask({title: 'Remove section?', message: `“${section.name}” and all its songs and prayers will be removed.`, action: 'Remove section'})) {
       return;
     }
 
-    this.songs.removeSection(this.active.id, section.id);
+    if (!this.realtime.canSend || this.active?.id !== id) return;
+    this.songs.removeSection(id, section.id);
     this.editingEntry = null;
     this.notice = '';
   }
 
-  moveSection(
-    section: SetlistSection,
-    direction: -1 | 1
-  ): void {
+  moveSection(section: SetlistSection, direction: -1 | 1): void {
     if (!this.active || !this.realtime.canSend) {
       return;
     }
 
-    this.songs.moveSection(
-      this.active.id,
-      section.id,
-      direction
-    );
+    this.songs.moveSection(this.active.id, section.id, direction);
 
     this.notice = '';
   }
 
   draft(sectionId: string): SongForm {
-    return this.songDrafts[sectionId] ??=
-      this.emptySongForm();
+    return (this.songDrafts[sectionId] ??= this.emptySongForm());
   }
 
   addSong(section: SetlistSection): void {
@@ -297,10 +278,11 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       title: draft.title.trim(),
       key: draft.key,
       notes: draft.notes,
-      structure: this.parseStructure(draft.structure)
+      structure: this.parseStructure(draft.structure),
     });
 
     this.songDrafts[section.id] = this.emptySongForm();
+    this.addingSection = null;
     this.notice = '';
   }
 
@@ -311,7 +293,9 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       title: song.title,
       key: song.liveKey,
       notes: song.notes || '',
-      structure: song.structure.join(', ')
+      structure: song.structure.join(', '),
+      steps: structuredClone(song.steps ?? []),
+      kind: song.kind ?? 'song',
     };
   }
 
@@ -325,26 +309,29 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.songs.updateSong(
-      this.active.id,
-      this.editingEntry,
-      {
-        title: this.editDraft.title.trim(),
-        notes: this.editDraft.notes.trim(),
-        structure: this.parseStructure(
-          this.editDraft.structure
-        ),
+    this.songs.updateSong(this.active.id, this.editingEntry, {
+      title: this.editDraft.title.trim(),
+      notes: this.editDraft.notes.trim(),
+      structure: this.editDraft.steps
+        .map((step) => step.label.trim())
+        .filter(Boolean),
+      steps: this.editDraft.steps
+        .map((step) => ({
+          ...step,
+          label: step.label.trim(),
+          instruction: step.instruction.trim(),
+        }))
+        .filter((step) => !!step.label),
 
-        // Existing broadcast keys are changed through Live controls.
-        // New or non-broadcast entries may be edited here.
-        ...(!this.editingLiveEntry
-          ? {
+      // Existing broadcast keys are changed through Live controls.
+      // New or non-broadcast entries may be edited here.
+      ...(!this.editingLiveEntry
+        ? {
             plannedKey: this.editDraft.key,
-            liveKey: this.editDraft.key
+            liveKey: this.editDraft.key,
           }
-          : {})
-      }
-    );
+        : {}),
+    });
 
     this.editingEntry = null;
     this.notice = '';
@@ -368,21 +355,12 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
     this.notice = '';
   }
 
-  moveSong(
-    section: SetlistSection,
-    entryId: string,
-    direction: -1 | 1
-  ): void {
+  moveSong(section: SetlistSection, entryId: string, direction: -1 | 1): void {
     if (!this.active || !this.realtime.canSend) {
       return;
     }
 
-    this.songs.moveSong(
-      this.active.id,
-      section.id,
-      entryId,
-      direction
-    );
+    this.songs.moveSong(this.active.id, section.id, entryId, direction);
 
     this.notice = '';
   }
@@ -392,13 +370,55 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.songs.moveSongToSection(
-      this.active.id,
-      entryId,
-      sectionId
-    );
+    this.songs.moveSongToSection(this.active.id, entryId, sectionId);
 
     this.notice = '';
+  }
+
+  saveTemplate(): void {
+    if (!this.active || !this.templateName.trim() || !this.realtime.canSend)
+      return;
+    this.songs.saveTemplate(this.templateName, this.active.id);
+    this.templateName = '';
+    void this.confirmSave(
+      'Section template saved. Songs are not copied into templates.',
+    );
+  }
+
+  addStep(): void {
+    this.editDraft.steps.push({
+      id:
+        'step_' +
+        Date.now().toString(36) +
+        Math.random().toString(36).slice(2, 6),
+      label: '',
+      instruction: '',
+      keyAction: 'keep',
+      key: 'C',
+    });
+  }
+  moveStep(index: number, direction: -1 | 1): void {
+    const target = index + direction;
+    if (target < 0 || target >= this.editDraft.steps.length) return;
+    [this.editDraft.steps[index], this.editDraft.steps[target]] = [
+      this.editDraft.steps[target],
+      this.editDraft.steps[index],
+    ];
+  }
+  purpose(section: SetlistSection, event: Event): void {
+    if (!this.active || !this.realtime.canSend) return;
+    this.songs.setSectionPurpose(
+      this.active.id,
+      section.id,
+      (event.target as HTMLSelectElement).value as 'normal' | 'minister',
+    );
+  }
+  prayer(section: SetlistSection): void {
+    if (this.active && this.realtime.canSend)
+      this.songs.addPrayer(this.active.id, section.id);
+  }
+  leave(): void {
+    if (this.realtime.canSend) this.songs.leaveSetlist();
   }
 
   trackSetlist(_: number, setlist: Setlist): string {
@@ -421,8 +441,7 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       await this.realtime.flush();
       this.notice = successText;
     } catch {
-      this.notice =
-        'Save failed. Keep this window open and use Retry save.';
+      this.notice = 'Save failed. Keep this window open and use Retry save.';
     } finally {
       this.saving = false;
     }
@@ -433,14 +452,16 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       title: '',
       key: 'C',
       notes: '',
-      structure: ''
+      structure: '',
+      steps: [],
+      kind: 'song',
     };
   }
 
   private parseStructure(value: string): string[] {
     return value
       .split(',')
-      .map(part => part.trim())
+      .map((part) => part.trim())
       .filter(Boolean);
   }
 }

@@ -1,0 +1,8 @@
+[
+  "src/app/services/cue-inbox.service.ts",
+  "src/app/services/display-awake.service.ts",
+  "src/app/pages/pastor/pastor.component.ts",
+  "src/app/shared/directives/fit-display.directive.ts",
+  "src/app/shared/invitation-status/invitation-status.component.ts",
+  "tests/service-regression.ts"
+]

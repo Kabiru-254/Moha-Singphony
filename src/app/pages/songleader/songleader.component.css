@@ -27,16 +27,8 @@
   border: 0;
 
   background:
-    radial-gradient(
-      ellipse at 0% 0%,
-      #e7eedf 0,
-      transparent 45%
-    ),
-    radial-gradient(
-      ellipse at 100% 30%,
-      #f0e7d5 0,
-      transparent 40%
-    ),
+    radial-gradient(ellipse at 0% 0%, #e7eedf 0, transparent 45%),
+    radial-gradient(ellipse at 100% 30%, #f0e7d5 0, transparent 40%),
     var(--page);
 
   color: var(--ink);
@@ -209,13 +201,7 @@ main {
   border: 1px solid #dce5d4;
   border-radius: 23px;
 
-  background:
-    linear-gradient(
-      115deg,
-      #fffefb,
-      #f2f5e9 65%,
-      #eee9db
-    );
+  background: linear-gradient(115deg, #fffefb, #f2f5e9 65%, #eee9db);
 
   box-shadow: 0 8px 30px #42533a08;
   color: var(--ink);
@@ -977,4 +963,51 @@ textarea {
   .deacon-cues {
     grid-template-columns: 1fr;
   }
+}
+
+.flow-toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 16px;
+  background: #e9f0dd;
+  border: 1px solid #bccca9;
+  border-radius: 16px;
+  margin-bottom: 18px;
+}
+.flow-toolbar strong {
+  margin-right: auto;
+}
+.flow-toolbar button,
+.song-steps button {
+  padding: 12px;
+  border: 1px solid #b5c6a6;
+  border-radius: 12px;
+  background: #fffef8;
+  color: #253d33;
+  font: inherit;
+  font-weight: 650;
+  min-height: 48px;
+}
+.song-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+.song-steps button {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+}
+.song-steps button.selected {
+  background: #35583e;
+  color: white;
+}
+.song-steps small {
+  font-size: 14px;
+}
+.now-playing {
+  margin-top: 18px;
 }

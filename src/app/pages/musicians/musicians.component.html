@@ -1,103 +1,88 @@
 <div
+  appViewportHeight
   class="musician-screen"
-  [class.cue-active]="!!cueText"
-  [class.reinforced]="!!cueText && urgency === 2"
-  [class.urgent]="!!cueText && urgency === 3"
+  [class.cue-active]="!!inbox.active()"
+  [class.alternate]="inbox.pulse() % 2 === 0"
+  [class.reinforced]="inbox.urgency() > 1"
 >
-  <nav class="display-controls">
-    <a
-      routerLink="/role-selection"
-      queryParamsHandling="preserve"
-    >
-      Home
-    </a>
-
-    <button
-      type="button"
-      (click)="fullscreen()"
-    >
-      Full screen
-    </button>
-  </nav>
-
-  <p *ngIf="fullscreenError" class="fullscreen-error">
-    {{ fullscreenError }}
-  </p>
-
+  <header>
+    <span>{{
+      currentSongState?.isPrayer
+        ? "PRAYER · ACCOMPANY SOFTLY"
+        : currentSongState?.currentSection || "Live musicians display"
+    }}</span>
+    <nav>
+      <a routerLink="/role-selection" queryParamsHandling="preserve">Home</a
+      ><button (click)="fullscreen()">Full screen</button>
+    </nav>
+  </header>
+  <p *ngIf="fullscreenError" class="fullscreen-error">{{ fullscreenError }}</p>
   <main>
-    <span class="section">
-      {{
-        currentSongState?.currentSection ||
-        'Live musicians display'
-      }}
-    </span>
-
-    <small class="key-label">CURRENT KEY</small>
-
-    <strong class="current-key">
-      {{ currentSongState?.currentKey || '?' }}
-    </strong>
-
-    <h1>
-      {{
-        currentSongState?.song?.title ||
-        'Spontaneous worship'
-      }}
-    </h1>
-
-    <p
-      *ngIf="currentSongState?.song?.notes"
-      class="song-notes"
-    >
-      {{ currentSongState?.song?.notes }}
-    </p>
-
-    <p
-      *ngIf="currentSongState?.song?.structure?.length"
-      class="structure"
-    >
-      {{ currentSongState?.song?.structure?.join(' · ') }}
-    </p>
-
-    <div *ngIf="nextSong" class="next-song">
-      <small>UP NEXT</small>
-      <strong>{{ nextSong.title }}</strong>
-      <span>{{ nextSong.liveKey }}</span>
-    </div>
+    <section class="key-panel">
+      <small>CURRENT KEY</small
+      ><strong>{{ currentSongState?.currentKey || "?" }}</strong>
+    </section>
+    <section class="song-panel" appFitDisplay>
+      <div class="fit-content">
+        <h1 *ngIf="currentSongState?.song?.title">
+          {{ currentSongState?.song?.title }}
+        </h1>
+        <p *ngIf="currentSongState?.song?.notes" class="song-notes">
+          {{ currentSongState?.song?.notes }}
+        </p>
+        <div
+          class="structure"
+          *ngIf="currentSongState?.song?.steps?.length; else plainStructure"
+        >
+          <span
+            *ngFor="let step of currentSongState?.song?.steps"
+            [class.active]="step.id === currentSongState?.activeStepId"
+            >{{ step.label }}</span
+          >
+        </div>
+        <ng-template #plainStructure
+          ><p class="structure">
+            {{ currentSongState?.song?.structure?.join(" · ") }}
+          </p></ng-template
+        >
+      </div>
+    </section>
   </main>
-
-  <!-- A single cue: new messages replace this content -->
   <section
-    *ngIf="cueText"
-    class="cue"
-    role="alert"
+    class="instruction"
+    appFitDisplay
+    role="status"
+    aria-live="polite"
     aria-atomic="true"
   >
-    <span>
-      {{ sender }}
-
-      <b *ngIf="urgency > 1">
-        · {{ urgency === 3 ? 'URGENT' : 'AGAIN' }}
-      </b>
-    </span>
-
-    <strong>{{ cueText }}</strong>
+    <div class="fit-content">
+      <ng-container *ngIf="inbox.active() as cue; else persistentInstruction"
+        ><small
+          >{{ cue.sender.split("_").join(" ") }}
+          <b *ngIf="inbox.urgency() > 1"> · AGAIN</b></small
+        ><strong>{{ inbox.text(cue) }}</strong></ng-container
+      >
+      <ng-template #persistentInstruction
+        ><strong>{{
+          remaining !== null
+            ? "Play groove at your discretion until done"
+            : currentSongState?.isPrayer
+              ? "Play softly during prayer"
+              : currentSongState?.stepInstruction || "Follow the song leader"
+        }}</strong></ng-template
+      >
+      <span *ngIf="remaining !== null">Ending in {{ remaining }} seconds</span>
+    </div>
   </section>
-
-  <aside
-    *ngIf="remaining !== null"
-    class="closing"
-  >
-    <strong>
-      Play groove at your discretion until done
-    </strong>
-
-    <span>
-      {{
-        remaining === 0
-          ? 'Finishing service…'
-          : 'Ending in ' + remaining + ' seconds'
-      }}
-    </span>
-  </aside>
+  <footer appFitDisplay>
+    <div class="fit-content next-song">
+      <small>{{
+        currentSongState?.isPrayer ? "AFTER PRAYER" : "UP NEXT"
+      }}</small
+      ><strong>{{ nextSong?.title || "Follow the song leader" }}</strong
+      ><b *ngIf="nextSong && nextSong.kind !== 'prayer'">{{
+        nextSong.liveKey
+      }}</b>
+    </div>
+  </footer>
 </div>

@@ -1,75 +1,70 @@
+import { InvitationStatusComponent } from '../../shared/invitation-status/invitation-status.component';
+import { CueInboxService } from '../../services/cue-inbox.service';
 import { CommonModule } from '@angular/common';
 
-import {
-  Component,
-  OnDestroy,
-  OnInit
-} from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
-import {
-  combineLatest,
-  Subscription
-} from 'rxjs';
+import { combineLatest, Subscription } from 'rxjs';
 
 import {
   CurrentSongState,
   Message,
   MessageService,
   MessageType,
-  RecipientRole
+  RecipientRole,
 } from '../../services/message.service';
 
-import {
-  RealtimeSyncService
-} from '../../services/realtime-sync.service';
+import { RealtimeSyncService } from '../../services/realtime-sync.service';
 
 import {
   MUSICAL_KEYS,
   Setlist,
   SetlistSong,
-  SongService
+  SongService,
 } from '../../services/song.service';
-import {ProjectionShareComponent} from '../../shared/projection-share/projection-share.component';
+import { ProjectionShareComponent } from '../../shared/projection-share/projection-share.component';
 
 @Component({
   selector: 'app-songleader',
   standalone: true,
   imports: [
     CommonModule,
+    InvitationStatusComponent,
     FormsModule,
     RouterLink,
-    ProjectionShareComponent
+    ProjectionShareComponent,
   ],
   templateUrl: './songleader.component.html',
-  styleUrl: './songleader.component.css'
+  styleUrl: './songleader.component.css',
 })
 export class SongleaderComponent implements OnInit, OnDestroy {
   readonly keys = [...MUSICAL_KEYS];
 
   readonly recipients = [
+    { value: RecipientRole.PASTOR, label: 'Pastor' },
     {
       value: RecipientRole.MUSICIAN,
-      label: 'Musicians'
+      label: 'Musicians',
     },
     {
       value: RecipientRole.PIANIST,
-      label: 'Pianist'
+      label: 'Pianist',
     },
     {
       value: RecipientRole.SOUND_TEAM,
-      label: 'Sound team'
+      label: 'Sound team',
     },
     {
       value: RecipientRole.DEACON,
-      label: 'Deacon'
+      label: 'Deacon',
     },
     {
       value: RecipientRole.ALL,
-      label: 'Everyone'
-    }
+      label: 'Everyone',
+    },
   ];
 
   readonly deaconCues = [
@@ -86,13 +81,8 @@ export class SongleaderComponent implements OnInit, OnDestroy {
     'BUILD',
     'BREAK IT DOWN',
     'TRANSPOSE BY SEMITONE AFTER CHORUS',
-    'REPEAT CHORUS',
-    'DRUMS ONLY',
     'KEYS ONLY',
-    'STRINGS ONLY',
-    'VOICES ONLY',
     'KEYS AND STRINGS ONLY',
-    'VOCALS AND DRUMS ONLY',
   ];
 
   readonly soundCues = [
@@ -102,7 +92,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
     'More monitor please',
     'Less monitor please',
     'Microphone problem',
-    'OK now'
+    'OK now',
   ];
 
   state: CurrentSongState | null = null;
@@ -113,9 +103,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
 
   customText = '';
 
-  customRecipients: RecipientRole[] = [
-    RecipientRole.MUSICIAN
-  ];
+  customRecipients: RecipientRole[] = [RecipientRole.MUSICIAN];
 
   incoming: Message | null = null;
   recent: Message[] = [];
@@ -134,8 +122,9 @@ export class SongleaderComponent implements OnInit, OnDestroy {
 
   constructor(
     private messages: MessageService,
+    public inbox: CueInboxService,
     public songs: SongService,
-    public realtime: RealtimeSyncService
+    public realtime: RealtimeSyncService,
   ) {}
 
   ngOnInit(): void {
@@ -145,7 +134,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
     this.subscriptions.add(
       this.songs.endingAt$.subscribe(() => {
         this.updateCountdown();
-      })
+      }),
     );
 
     // This component only displays the countdown.
@@ -180,17 +169,15 @@ export class SongleaderComponent implements OnInit, OnDestroy {
       combineLatest([
         this.messages.currentSong$,
         this.songs.broadcastSetlist$,
-        this.songs.broadcastSetlistId$
+        this.songs.broadcastSetlistId$,
       ]).subscribe(([state, setlist, broadcastId]) => {
         this.state = state;
 
-        this.broadcast = setlist.id
-          ? setlist
-          : null;
+        this.broadcast = setlist.id ? setlist : null;
 
         this.broadcastId = broadcastId;
         this.nextSong = this.songs.getNextSong();
-      })
+      }),
     );
   }
 
@@ -267,7 +254,20 @@ export class SongleaderComponent implements OnInit, OnDestroy {
 
     // Clears song, section and up-next information.
     // The persistent current key is retained.
-    this.songs.setBroadcastSetlist(null);
+    this.songs.leaveSetlist();
+  }
+
+  step(id: string): void {
+    if (this.realtime.canSend) this.songs.activateStep(id);
+  }
+  resume(): void {
+    if (this.realtime.canSend) this.songs.resumeSetlist();
+  }
+  pray(): void {
+    if (this.realtime.canSend) this.songs.prayerNow();
+  }
+  finishPrayer(): void {
+    if (this.realtime.canSend) this.songs.finishPrayer();
   }
 
   // --------------------------------------------------
@@ -279,9 +279,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const isTempoCue =
-      text === 'FASTER' ||
-      text === 'SLOWER';
+    const isTempoCue = text === 'FASTER' || text === 'SLOWER';
 
     this.messages.sendMessage({
       type: isTempoCue
@@ -293,7 +291,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
         : { instruction: text },
 
       sender: RecipientRole.SONG_LEADER,
-      recipients: [RecipientRole.MUSICIAN]
+      recipients: [RecipientRole.MUSICIAN],
     });
 
     this.activeCue = text;
@@ -316,18 +314,12 @@ export class SongleaderComponent implements OnInit, OnDestroy {
   sendCustom(): void {
     const text = this.customText.trim();
 
-    if (
-      !this.realtime.canSend ||
-      !text ||
-      !this.customRecipients.length
-    ) {
+    if (!this.realtime.canSend || !text || !this.customRecipients.length) {
       return;
     }
 
     // "Everyone" already includes all individual roles.
-    const recipients = this.customRecipients.includes(
-      RecipientRole.ALL
-    )
+    const recipients = this.customRecipients.includes(RecipientRole.ALL)
       ? [RecipientRole.ALL]
       : [...new Set(this.customRecipients)];
 
@@ -335,7 +327,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
       type: MessageType.CUSTOM_MESSAGE,
       content: { text },
       sender: RecipientRole.SONG_LEADER,
-      recipients
+      recipients,
     });
 
     this.customText = '';
@@ -349,10 +341,10 @@ export class SongleaderComponent implements OnInit, OnDestroy {
     this.messages.sendMessage({
       type: MessageType.SOUND_REQUEST,
       content: {
-        request: text
+        request: text,
       },
       sender: RecipientRole.SONG_LEADER,
-      recipients: [RecipientRole.SOUND_TEAM]
+      recipients: [RecipientRole.SOUND_TEAM],
     });
 
     this.activeCue = text;
@@ -374,7 +366,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
     this.subscriptions.add(
       this.messages
         .getMessagesForRole(RecipientRole.SONG_LEADER)
-        .subscribe(message => {
+        .subscribe((message) => {
           // Do not display our own outgoing cues as incoming alerts.
           if (message.sender === RecipientRole.SONG_LEADER) {
             return;
@@ -386,23 +378,19 @@ export class SongleaderComponent implements OnInit, OnDestroy {
 
           this.incoming = message;
 
-          this.recent = [
-            message,
-            ...this.recent
-          ].slice(0, 5);
+          this.recent = [message, ...this.recent].slice(0, 5);
 
-          const expiresAt =
-            message.expiresAt ?? Date.now() + 4000;
+          const expiresAt = message.expiresAt ?? Date.now() + 4000;
 
           const remainingDuration = Math.max(
             0,
-            Math.min(4000, expiresAt - Date.now())
+            Math.min(4000, expiresAt - Date.now()),
           );
 
           this.incomingTimer = setTimeout(() => {
             this.incoming = null;
           }, remainingDuration);
-        })
+        }),
     );
   }
 
@@ -410,21 +398,14 @@ export class SongleaderComponent implements OnInit, OnDestroy {
     const content = message.content;
 
     if (content.key) {
-      return content.key === '?'
-        ? 'WHAT KEY?'
-        : `KEY: ${content.key}`;
+      return content.key === '?' ? 'WHAT KEY?' : `KEY: ${content.key}`;
     }
 
     if (content.direction) {
       return String(content.direction).toUpperCase();
     }
 
-    return (
-      content.text ||
-      content.instruction ||
-      content.request ||
-      ''
-    );
+    return content.text || content.instruction || content.request || '';
   }
 
   // --------------------------------------------------
@@ -432,26 +413,17 @@ export class SongleaderComponent implements OnInit, OnDestroy {
   // --------------------------------------------------
 
   endService(): void {
-    if (
-      !this.realtime.canSend ||
-      this.songs.endingAt$.value !== null
-    ) {
+    if (!this.realtime.canSend || this.songs.endingAt$.value !== null) {
       return;
     }
 
     const seconds = Number(this.endSeconds);
 
-    if (
-      !Number.isFinite(seconds) ||
-      seconds < 1 ||
-      seconds > 600
-    ) {
+    if (!Number.isFinite(seconds) || seconds < 1 || seconds > 600) {
       return;
     }
 
-    this.cue(
-      'Play groove at your discretion until done'
-    );
+    this.cue('Play groove at your discretion until done');
 
     this.songs.startEnding(seconds);
   }
@@ -467,12 +439,10 @@ export class SongleaderComponent implements OnInit, OnDestroy {
   private updateCountdown(): void {
     const endingAt = this.songs.endingAt$.value;
 
-    this.remaining = endingAt === null
-      ? null
-      : Math.max(
-        0,
-        Math.ceil((endingAt - Date.now()) / 1000)
-      );
+    this.remaining =
+      endingAt === null
+        ? null
+        : Math.max(0, Math.ceil((endingAt - Date.now()) / 1000));
   }
 
   toggleRecipient(role: RecipientRole): void {
@@ -481,9 +451,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
     }
 
     if (role === RecipientRole.ALL) {
-      this.customRecipients = this.customRecipients.includes(
-        RecipientRole.ALL
-      )
+      this.customRecipients = this.customRecipients.includes(RecipientRole.ALL)
         ? []
         : [RecipientRole.ALL];
 
@@ -492,11 +460,11 @@ export class SongleaderComponent implements OnInit, OnDestroy {
 
     // Selecting an individual role clears "Everyone".
     const selected = this.customRecipients.filter(
-      recipient => recipient !== RecipientRole.ALL
+      (recipient) => recipient !== RecipientRole.ALL,
     );
 
     this.customRecipients = selected.includes(role)
-      ? selected.filter(recipient => recipient !== role)
+      ? selected.filter((recipient) => recipient !== role)
       : [...selected, role];
   }
 

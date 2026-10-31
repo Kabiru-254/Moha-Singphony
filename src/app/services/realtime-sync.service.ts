@@ -7,18 +7,12 @@ import {
   getDatabase,
   onValue,
   ref,
-  update
+  update,
 } from 'firebase/database';
 
-import {
-  Message,
-  MessageService
-} from './message.service';
+import { Message, MessageService } from './message.service';
 
-import {
-  Setlist,
-  SongService
-} from './song.service';
+import { Setlist, SongService } from './song.service';
 
 interface RealtimeConfig {
   firebaseDatabaseUrl: string;
@@ -27,7 +21,7 @@ interface RealtimeConfig {
 }
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class RealtimeSyncService {
   readonly connected = signal(false);
@@ -67,15 +61,11 @@ export class RealtimeSyncService {
   constructor(
     private messages: MessageService,
     private songs: SongService,
-    private zone: NgZone
+    private zone: NgZone,
   ) {}
 
   get canSend(): boolean {
-    return (
-      this.connected() &&
-      this.ready() &&
-      !this.error()
-    );
+    return this.connected() && this.ready() && !this.error();
   }
 
   async initFromConfig(): Promise<void> {
@@ -87,7 +77,7 @@ export class RealtimeSyncService {
 
     try {
       const response = await fetch('/config.json', {
-        cache: 'no-store'
+        cache: 'no-store',
       });
 
       if (!response.ok) {
@@ -99,40 +89,30 @@ export class RealtimeSyncService {
 
       if (!config) {
         throw new Error(
-          'The realtime configuration is missing from config.json.'
+          'The realtime configuration is missing from config.json.',
         );
       }
 
       const params = new URLSearchParams(location.search);
 
-      const useEmulator =
-        params.get('backend') === 'emulator';
+      const useEmulator = params.get('backend') === 'emulator';
 
-      const roomId =
-        params.get('room') ||
-        config.roomId ||
-        'local-test';
+      const roomId = params.get('room') || config.roomId || 'local-test';
 
       if (!/^[a-zA-Z0-9_-]{1,80}$/.test(roomId)) {
         throw new Error(
           'Room must contain only letters, numbers, ' +
-          'hyphens or underscores, with a maximum of 80 characters.'
+            'hyphens or underscores, with a maximum of 80 characters.',
         );
       }
 
       if (!useEmulator && !config.firebaseDatabaseUrl) {
-        throw new Error(
-          'firebaseDatabaseUrl is missing from config.json.'
-        );
+        throw new Error('firebaseDatabaseUrl is missing from config.json.');
       }
 
       this.room.set(roomId);
 
-      this.mode.set(
-        useEmulator
-          ? 'Local Firebase emulator'
-          : 'MOHA Singphony'
-      );
+      this.mode.set(useEmulator ? 'Local Firebase emulator' : 'MOHA Singphony');
 
       // Keep the new data model separate from the old prototype data.
       this.path = `musifyV2/rooms/${roomId}`;
@@ -145,19 +125,15 @@ export class RealtimeSyncService {
 
           projectId: useEmulator
             ? 'demo-musify'
-            : config.projectId || 'moha-singphony'
+            : config.projectId || 'moha-singphony',
         },
-        this.clientId
+        this.clientId,
       );
 
       this.db = getDatabase(app);
 
       if (useEmulator) {
-        connectDatabaseEmulator(
-          this.db,
-          location.hostname,
-          9000
-        );
+        connectDatabaseEmulator(this.db, location.hostname, 9000);
       }
 
       this.listenForConnection();
@@ -180,14 +156,11 @@ export class RealtimeSyncService {
       return;
     }
 
-    onValue(
-      ref(this.db, '.info/connected'),
-      snapshot => {
-        this.zone.run(() => {
-          this.connected.set(snapshot.val() === true);
-        });
-      }
-    );
+    onValue(ref(this.db, '.info/connected'), (snapshot) => {
+      this.zone.run(() => {
+        this.connected.set(snapshot.val() === true);
+      });
+    });
   }
 
   private listenForState(): void {
@@ -197,26 +170,21 @@ export class RealtimeSyncService {
 
     onValue(
       ref(this.db, this.path),
-      snapshot => {
+      (snapshot) => {
         this.zone.run(() => {
           const data = snapshot.val() || {};
 
           // Local changes have already updated this device.
           // Do not reapply our own optimistic Firebase events.
-          if (
-            data._originId !== this.clientId ||
-            !this.ready()
-          ) {
+          if (data._originId !== this.clientId || !this.ready()) {
             this.knownLists = data.setlists || {};
 
-            this.songs.setSetlistsFromRemote(
-              this.knownLists
-            );
+            this.songs.setSetlistsFromRemote(this.knownLists);
 
             this.songs.ingestLive(data.live || null);
-            this.songs.ingestProjectionPreview(
-              data.projectionPreview ?? null
-            );
+            this.songs.ingestInvitation(data.invitation ?? null);
+            this.songs.templates$.next(data.templates ?? {});
+            this.songs.ingestProjectionPreview(data.projectionPreview ?? null);
           }
 
           this.ready.set(true);
@@ -226,13 +194,11 @@ export class RealtimeSyncService {
           }
         });
       },
-      error => {
+      (error) => {
         this.zone.run(() => {
-          this.error.set(
-            `Database access failed: ${error.message}`
-          );
+          this.error.set(`Database access failed: ${error.message}`);
         });
-      }
+      },
     );
   }
 
@@ -243,11 +209,9 @@ export class RealtimeSyncService {
 
     onValue(
       ref(this.db, `${this.path}/cues`),
-      snapshot => {
+      (snapshot) => {
         this.zone.run(() => {
-          const values = Object.values(
-            snapshot.val() || {}
-          ) as Message[];
+          const values = Object.values(snapshot.val() || {}) as Message[];
 
           for (const message of values) {
             if (!message?.id) {
@@ -267,11 +231,9 @@ export class RealtimeSyncService {
 
             this.seenMessages.add(message.id);
 
-            const sentByThisDevice =
-              message.originId === this.clientId;
+            const sentByThisDevice = message.originId === this.clientId;
 
-            const stillVisible =
-              (message.expiresAt || 0) > Date.now();
+            const stillVisible = (message.expiresAt || 0) > Date.now();
 
             if (!sentByThisDevice && stillVisible) {
               this.messages.receiveExternalMessage(message);
@@ -284,19 +246,17 @@ export class RealtimeSyncService {
           if (this.seenMessages.size > 1000) {
             this.seenMessages = new Set(
               values
-                .filter(message => !!message?.id)
-                .map(message => message.id)
+                .filter((message) => !!message?.id)
+                .map((message) => message.id),
             );
           }
         });
       },
-      error => {
+      (error) => {
         this.zone.run(() => {
-          this.error.set(
-            `Message access failed: ${error.message}`
-          );
+          this.error.set(`Message access failed: ${error.message}`);
         });
-      }
+      },
     );
   }
 
@@ -305,25 +265,27 @@ export class RealtimeSyncService {
   // --------------------------------------------------
 
   private bindLocalChanges(): void {
-    this.songs.setlistsLocal$.subscribe(map => {
+    this.songs.invitationLocal$.subscribe((patch) => {
+      for (const [key, value] of Object.entries(patch))
+        this.queue(`invitation/${key}`, value);
+    });
+    this.songs.templatesLocal$.subscribe(({ id, value }) =>
+      this.queue(`templates/${id}`, value),
+    );
+    this.songs.setlistsLocal$.subscribe((map) => {
       const ids = new Set([
         ...Object.keys(this.knownLists),
-        ...Object.keys(map)
+        ...Object.keys(map),
       ]);
 
       // Write only changed setlists instead of replacing
       // the entire collection on every edit.
       for (const id of ids) {
         const nextValue = JSON.stringify(map[id]);
-        const previousValue = JSON.stringify(
-          this.knownLists[id]
-        );
+        const previousValue = JSON.stringify(this.knownLists[id]);
 
         if (nextValue !== previousValue) {
-          this.queue(
-            `setlists/${id}`,
-            map[id] ?? null
-          );
+          this.queue(`setlists/${id}`, map[id] ?? null);
         }
       }
 
@@ -333,30 +295,25 @@ export class RealtimeSyncService {
     this.songs.liveLocal$.subscribe(() => {
       this.queue('live', this.songs.snapshot());
     });
-    this.songs.projectionPreviewLocal$.subscribe(
-      preview => {
-        this.queue('projectionPreview', preview);
-      }
-    );
+    this.songs.projectionPreviewLocal$.subscribe((preview) => {
+      this.queue('projectionPreview', preview);
+    });
 
     // Important: subscribe to messagesLocal$, not messages$.
     // Received messages must never be published back to Firebase.
-    this.messages.messagesLocal$.subscribe(message => {
+    this.messages.messagesLocal$.subscribe((message) => {
       if (!this.canSend) {
-        this.error.set(
-          'Not connected. This cue was not delivered.'
-        );
+        this.error.set('Not connected. This cue was not delivered.');
         return;
       }
 
       // Rolling transient buffer with at most 128 slots.
       // Each message still has its own ID for duplicate detection.
-      const slot =
-        (Date.now() + this.cueSlot++) % 128;
+      const slot = (Date.now() + this.cueSlot++) % 128;
 
       this.queue(`cues/${slot}`, {
         ...message,
-        originId: this.clientId
+        originId: this.clientId,
       });
     });
   }
@@ -379,10 +336,7 @@ export class RealtimeSyncService {
   }
 
   private sendBatch(): void {
-    if (
-      !this.db ||
-      Object.keys(this.updates).length === 0
-    ) {
+    if (!this.db || Object.keys(this.updates).length === 0) {
       return;
     }
 
@@ -390,18 +344,15 @@ export class RealtimeSyncService {
     const data: Record<string, unknown> = JSON.parse(
       JSON.stringify({
         ...this.updates,
-        _originId: this.clientId
-      })
+        _originId: this.clientId,
+      }),
     );
 
     this.updates = {};
 
-    this.pending.update(count => count + 1);
+    this.pending.update((count) => count + 1);
 
-    const write = update(
-      ref(this.db, this.path),
-      data
-    )
+    const write = update(ref(this.db, this.path), data)
       .then(() => {
         this.zone.run(() => {
           if (!this.failed()) {
@@ -409,10 +360,10 @@ export class RealtimeSyncService {
           }
         });
       })
-      .catch(error => {
+      .catch((error) => {
         this.failedUpdates = {
           ...this.failedUpdates,
-          ...data
+          ...data,
         };
 
         this.zone.run(() => {
@@ -420,7 +371,7 @@ export class RealtimeSyncService {
 
           this.error.set(
             `Save failed: ${this.errorMessage(error)}. ` +
-            'Keep this window open and retry.'
+              'Keep this window open and retry.',
           );
         });
 
@@ -428,7 +379,7 @@ export class RealtimeSyncService {
       })
       .finally(() => {
         this.zone.run(() => {
-          this.pending.update(count => count - 1);
+          this.pending.update((count) => count - 1);
           this.pendingWrites.delete(write);
         });
       });
@@ -461,7 +412,7 @@ export class RealtimeSyncService {
 
     this.updates = {
       ...this.failedUpdates,
-      ...this.updates
+      ...this.updates,
     };
 
     this.failedUpdates = {};
@@ -481,7 +432,7 @@ export class RealtimeSyncService {
   // --------------------------------------------------
 
   private registerPendingSaveWarning(): void {
-    window.addEventListener('beforeunload', event => {
+    window.addEventListener('beforeunload', (event) => {
       const hasPendingChanges =
         this.pending() > 0 ||
         Object.keys(this.updates).length > 0 ||
@@ -495,8 +446,6 @@ export class RealtimeSyncService {
   }
 
   private errorMessage(error: unknown): string {
-    return error instanceof Error
-      ? error.message
-      : String(error);
+    return error instanceof Error ? error.message : String(error);
   }
 }

@@ -3,13 +3,26 @@ import { BehaviorSubject, Subject } from 'rxjs';
 
 import {
   CurrentSongState,
-  MessageService, MessageType, RecipientRole,
-  Song
+  MessageService,
+  MessageType,
+  RecipientRole,
+  Song,
+  SongStep,
 } from './message.service';
 
 export const MUSICAL_KEYS = [
-  'C', 'C#', 'D', 'D#', 'E', 'F',
-  'F#', 'G', 'G#', 'A', 'Bb', 'B'
+  'C',
+  'C#',
+  'D',
+  'D#',
+  'E',
+  'F',
+  'F#',
+  'G',
+  'G#',
+  'A',
+  'Bb',
+  'B',
 ] as const;
 
 export interface SetlistSong extends Song {
@@ -23,6 +36,7 @@ export interface SetlistSong extends Song {
 export interface SetlistSection {
   id: string;
   name: string;
+  purpose?: 'normal' | 'minister';
   songs: SetlistSong[];
 }
 
@@ -38,12 +52,31 @@ export interface Setlist {
   lastUpdated?: number;
 }
 
+export interface SectionTemplate {
+  id: string;
+  name: string;
+  sections: { name: string; purpose: 'normal' | 'minister' }[];
+}
+export interface InvitationState {
+  stage: 'waiting' | 'prepare' | 'come';
+  hold: boolean;
+  resolved: boolean;
+}
 export interface LiveServiceSnapshot {
   setlist: Setlist;
   current: CurrentSongState;
   nextOverride: string | null;
   endingAt: number | null;
   ended: boolean;
+  activeEntryId?: string | null;
+  appliedSteps?: string[];
+  suspended?: {
+    setlist: Setlist;
+    activeEntryId: string | null;
+    nextOverride: string | null;
+    appliedSteps: string[];
+    current: CurrentSongState;
+  } | null;
 }
 
 export interface ProjectionPreview {
@@ -52,63 +85,59 @@ export interface ProjectionPreview {
 }
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class SongService {
-  private readonly setlistsSubject =
-    new BehaviorSubject<Record<string, Setlist>>({});
+  private readonly setlistsSubject = new BehaviorSubject<
+    Record<string, Setlist>
+  >({});
 
-  private readonly activeSetlistIdSubject =
-    new BehaviorSubject<string | null>(null);
+  private readonly activeSetlistIdSubject = new BehaviorSubject<string | null>(
+    null,
+  );
 
-  private readonly activeSetlistSubject =
-    new BehaviorSubject<Setlist>(this.emptySetlist());
+  private readonly activeSetlistSubject = new BehaviorSubject<Setlist>(
+    this.emptySetlist(),
+  );
 
-  private readonly broadcastSetlistIdSubject =
-    new BehaviorSubject<string | null>(null);
+  private readonly broadcastSetlistIdSubject = new BehaviorSubject<
+    string | null
+  >(null);
 
-  private readonly broadcastSetlistSubject =
-    new BehaviorSubject<Setlist>(this.emptySetlist());
+  private readonly broadcastSetlistSubject = new BehaviorSubject<Setlist>(
+    this.emptySetlist(),
+  );
 
   // Subjects deliberately have no initial value.
   // Opening a screen must not publish empty defaults to Firebase.
-  private readonly setlistsLocalSubject =
-    new Subject<Record<string, Setlist>>();
+  private readonly setlistsLocalSubject = new Subject<
+    Record<string, Setlist>
+  >();
 
-  private readonly activeSetlistLocalSubject =
-    new Subject<string | null>();
+  private readonly activeSetlistLocalSubject = new Subject<string | null>();
 
-  private readonly broadcastSetlistLocalSubject =
-    new Subject<string | null>();
+  private readonly broadcastSetlistLocalSubject = new Subject<string | null>();
 
   readonly liveLocal$ = new Subject<void>();
 
-  readonly endingAt$ =
-    new BehaviorSubject<number | null>(null);
+  readonly endingAt$ = new BehaviorSubject<number | null>(null);
 
-  readonly ended$ =
-    new BehaviorSubject<boolean>(false);
+  readonly ended$ = new BehaviorSubject<boolean>(false);
 
   readonly setlists$ = this.setlistsSubject.asObservable();
 
-  readonly activeSetlistId$ =
-    this.activeSetlistIdSubject.asObservable();
+  readonly activeSetlistId$ = this.activeSetlistIdSubject.asObservable();
 
-  readonly broadcastSetlistId$ =
-    this.broadcastSetlistIdSubject.asObservable();
+  readonly broadcastSetlistId$ = this.broadcastSetlistIdSubject.asObservable();
 
-  readonly setlist$ =
-    this.activeSetlistSubject.asObservable();
+  readonly setlist$ = this.activeSetlistSubject.asObservable();
 
-  readonly broadcastSetlist$ =
-    this.broadcastSetlistSubject.asObservable();
+  readonly broadcastSetlist$ = this.broadcastSetlistSubject.asObservable();
 
-  readonly setlistsLocal$ =
-    this.setlistsLocalSubject.asObservable();
+  readonly setlistsLocal$ = this.setlistsLocalSubject.asObservable();
 
   // Retained while we replace the existing Firebase transport.
-  readonly activeSetlistLocal$ =
-    this.activeSetlistLocalSubject.asObservable();
+  readonly activeSetlistLocal$ = this.activeSetlistLocalSubject.asObservable();
 
   readonly broadcastSetlistLocal$ =
     this.broadcastSetlistLocalSubject.asObservable();
@@ -119,12 +148,27 @@ export class SongService {
   private readonly projectionPreviewLocalSubject =
     new Subject<ProjectionPreview | null>();
 
-  readonly projectionPreview$ =
-    this.projectionPreviewSubject.asObservable();
+  readonly projectionPreview$ = this.projectionPreviewSubject.asObservable();
 
   readonly projectionPreviewLocal$ =
     this.projectionPreviewLocalSubject.asObservable();
 
+  readonly templates$ = new BehaviorSubject<Record<string, SectionTemplate>>(
+    {},
+  );
+  readonly templatesLocal$ = new Subject<{
+    id: string;
+    value: SectionTemplate | null;
+  }>();
+  readonly invitation$ = new BehaviorSubject<InvitationState>({
+    stage: 'waiting',
+    hold: false,
+    resolved: false,
+  });
+  readonly invitationLocal$ = new Subject<Partial<InvitationState>>();
+  activeEntryId: string | null = null;
+  appliedSteps: string[] = [];
+  suspended: LiveServiceSnapshot['suspended'] = null;
   nextOverride: string | null = null;
 
   constructor(private messageService: MessageService) {
@@ -143,7 +187,10 @@ export class SongService {
       current: this.currentState(),
       nextOverride: this.nextOverride,
       endingAt: this.endingAt$.value,
-      ended: this.ended$.value
+      ended: this.ended$.value,
+      activeEntryId: this.activeEntryId,
+      appliedSteps: [...this.appliedSteps],
+      suspended: this.suspended ?? null,
     };
   }
 
@@ -152,6 +199,14 @@ export class SongService {
       ? this.normalize(value.setlist)
       : this.emptySetlist();
 
+    this.activeEntryId =
+      value?.activeEntryId ??
+      (value?.current?.song as SetlistSong | null)?.entryId ??
+      null;
+    this.appliedSteps = value?.appliedSteps ?? [];
+    this.suspended = value?.suspended
+      ? { ...value.suspended, setlist: this.normalize(value.suspended.setlist) }
+      : null;
     this.nextOverride = value?.nextOverride ?? null;
 
     this.broadcastSetlistIdSubject.next(setlist.id || null);
@@ -165,14 +220,15 @@ export class SongService {
         song: null,
         currentKey: '?',
         tempo: 0,
-        isPlaying: false
-      }
+        isPlaying: false,
+        isPrayer: false,
+        activeStepId: null,
+        stepInstruction: '',
+      },
     );
   }
 
-  setSetlistsFromRemote(
-    remoteMap: Record<string, Setlist>
-  ): void {
+  setSetlistsFromRemote(remoteMap: Record<string, Setlist>): void {
     const normalized: Record<string, Setlist> = {};
 
     Object.entries(remoteMap || {}).forEach(([id, value]) => {
@@ -224,9 +280,7 @@ export class SongService {
     this.projectionPreviewLocalSubject.next(null);
   }
 
-  ingestProjectionPreview(
-    value: ProjectionPreview | null
-  ): void {
+  ingestProjectionPreview(value: ProjectionPreview | null): void {
     if (!value?.setlist?.id) {
       this.projectionPreviewSubject.next(null);
       return;
@@ -244,10 +298,7 @@ export class SongService {
   // Setlist management
   // --------------------------------------------------
 
-  createSetlist(input: {
-    name: string;
-    date?: Date;
-  }): string {
+  createSetlist(input: { name: string; date?: Date }): string {
     const id = this.generateId('setlist');
 
     const setlist = this.normalize({
@@ -256,12 +307,12 @@ export class SongService {
       date: input.date ?? new Date(),
       sections: [],
       songs: [],
-      lastUpdated: Date.now()
+      lastUpdated: Date.now(),
     });
 
     this.commit({
       ...this.setlistsSubject.value,
-      [id]: setlist
+      [id]: setlist,
     });
 
     this.setActiveSetlist(id);
@@ -271,7 +322,7 @@ export class SongService {
 
   updateSetlist(
     id: string,
-    patch: Partial<Pick<Setlist, 'name' | 'date' | 'sections'>>
+    patch: Partial<Pick<Setlist, 'name' | 'date' | 'sections'>>,
   ): void {
     const current = this.setlistsSubject.value[id];
 
@@ -282,12 +333,12 @@ export class SongService {
     const updated = this.normalize({
       ...current,
       ...patch,
-      lastUpdated: Date.now()
+      lastUpdated: Date.now(),
     });
 
     this.commit({
       ...this.setlistsSubject.value,
-      [id]: updated
+      [id]: updated,
     });
   }
 
@@ -296,6 +347,10 @@ export class SongService {
 
     delete map[id];
     this.commit(map);
+    if (this.suspended?.setlist.id === id) {
+      this.suspended = null;
+      this.liveLocal$.next();
+    }
 
     if (this.activeSetlistIdSubject.value === id) {
       this.setActiveSetlist(null);
@@ -305,17 +360,12 @@ export class SongService {
       this.setBroadcastSetlist(null);
     }
 
-    if (
-      this.projectionPreviewSubject.value?.setlist.id === id
-    ) {
+    if (this.projectionPreviewSubject.value?.setlist.id === id) {
       this.clearProjectionPreview();
     }
   }
 
-  setActiveSetlist(
-    id: string | null,
-    silent = false
-  ): void {
+  setActiveSetlist(id: string | null, silent = false): void {
     this.activeSetlistIdSubject.next(id);
     this.recomputeActiveSetlist();
 
@@ -328,13 +378,8 @@ export class SongService {
   // Broadcasting and applying structural edits
   // --------------------------------------------------
 
-  setBroadcastSetlist(
-    id: string | null,
-    silent = false
-  ): void {
-    const draft = id
-      ? this.setlistsSubject.value[id]
-      : null;
+  setBroadcastSetlist(id: string | null, silent = false): void {
+    const draft = id ? this.setlistsSubject.value[id] : null;
 
     // An empty setlist cannot be broadcast.
     if (id && !draft?.songs.length) {
@@ -343,14 +388,10 @@ export class SongService {
 
     const previous = this.broadcastSetlistSubject.value;
 
-    const applyingLiveChanges =
-      !!id && previous.id === id;
+    const applyingLiveChanges = !!id && previous.id === id;
 
     const existingLiveKeys = new Map(
-      previous.songs.map(song => [
-        song.entryId,
-        song.liveKey
-      ])
+      previous.songs.map((song) => [song.entryId, song.liveKey]),
     );
 
     // Clone the draft so later edits cannot leak into the broadcast.
@@ -359,8 +400,8 @@ export class SongService {
       : this.emptySetlist();
 
     if (applyingLiveChanges) {
-      next.sections.forEach(section => {
-        section.songs.forEach(song => {
+      next.sections.forEach((section) => {
+        section.songs.forEach((song) => {
           // Preserve live keys when applying structural changes.
           const liveKey = existingLiveKeys.get(song.entryId);
 
@@ -375,11 +416,17 @@ export class SongService {
 
     if (!applyingLiveChanges) {
       this.nextOverride = null;
+      this.activeEntryId = null;
+      this.appliedSteps = [];
+      if (id) {
+        this.suspended = null;
+        if (!silent) this.resetInvitation();
+      }
     }
 
     if (
       this.nextOverride &&
-      !next.songs.some(song => song.entryId === this.nextOverride)
+      !next.songs.some((song) => song.entryId === this.nextOverride)
     ) {
       this.nextOverride = null;
     }
@@ -395,10 +442,11 @@ export class SongService {
     }
 
     const currentId =
+      this.activeEntryId ??
       (this.currentState().song as SetlistSong | null)?.entryId;
 
     const retainedCurrentSong = applyingLiveChanges
-      ? next.songs.find(song => song.entryId === currentId)
+      ? next.songs.find((song) => song.entryId === currentId)
       : null;
 
     if (next.songs.length) {
@@ -406,14 +454,17 @@ export class SongService {
       // Applying edits: retain the current entry if it still exists.
       this.selectEntry(
         retainedCurrentSong?.entryId ?? next.songs[0].entryId,
-        false
+        false,
       );
     } else {
       // Switch to ad-hoc mode, retaining the current key.
       this.messageService.updateCurrentSong({
         song: null,
         currentSection: '',
-        isPlaying: false
+        isPlaying: false,
+        isPrayer: false,
+        activeStepId: null,
+        stepInstruction: '',
       });
     }
 
@@ -437,17 +488,13 @@ export class SongService {
         {
           id: this.generateId('section'),
           name: name.trim(),
-          songs: []
-        }
-      ]
+          songs: [],
+        },
+      ],
     });
   }
 
-  renameSection(
-    setlistId: string,
-    sectionId: string,
-    name: string
-  ): void {
+  renameSection(setlistId: string, sectionId: string, name: string): void {
     const setlist = this.setlistsSubject.value[setlistId];
 
     if (!setlist || !name.trim()) {
@@ -455,18 +502,13 @@ export class SongService {
     }
 
     this.updateSetlist(setlistId, {
-      sections: setlist.sections.map(section =>
-        section.id === sectionId
-          ? { ...section, name: name.trim() }
-          : section
-      )
+      sections: setlist.sections.map((section) =>
+        section.id === sectionId ? { ...section, name: name.trim() } : section,
+      ),
     });
   }
 
-  removeSection(
-    setlistId: string,
-    sectionId: string
-  ): void {
+  removeSection(setlistId: string, sectionId: string): void {
     const setlist = this.setlistsSubject.value[setlistId];
 
     if (!setlist) {
@@ -474,17 +516,11 @@ export class SongService {
     }
 
     this.updateSetlist(setlistId, {
-      sections: setlist.sections.filter(
-        section => section.id !== sectionId
-      )
+      sections: setlist.sections.filter((section) => section.id !== sectionId),
     });
   }
 
-  moveSection(
-    setlistId: string,
-    sectionId: string,
-    direction: -1 | 1
-  ): void {
+  moveSection(setlistId: string, sectionId: string, direction: -1 | 1): void {
     const setlist = this.setlistsSubject.value[setlistId];
 
     if (!setlist) {
@@ -492,19 +528,14 @@ export class SongService {
     }
 
     const sections = [...setlist.sections];
-    const from = sections.findIndex(
-      section => section.id === sectionId
-    );
+    const from = sections.findIndex((section) => section.id === sectionId);
     const to = from + direction;
 
     if (from < 0 || to < 0 || to >= sections.length) {
       return;
     }
 
-    [sections[from], sections[to]] = [
-      sections[to],
-      sections[from]
-    ];
+    [sections[from], sections[to]] = [sections[to], sections[from]];
 
     this.updateSetlist(setlistId, { sections });
   }
@@ -521,7 +552,7 @@ export class SongService {
       key: string;
       notes?: string;
       structure?: string[];
-    }
+    },
   ): void {
     const setlist = this.setlistsSubject.value[setlistId];
 
@@ -538,18 +569,18 @@ export class SongService {
       liveKey: input.key,
       tempo: 0,
       notes: input.notes?.trim() || undefined,
-      structure: input.structure ?? []
+      structure: input.structure ?? [],
     };
 
     this.updateSetlist(setlistId, {
-      sections: setlist.sections.map(section =>
+      sections: setlist.sections.map((section) =>
         section.id === sectionId
           ? {
-            ...section,
-            songs: [...section.songs, song]
-          }
-          : section
-      )
+              ...section,
+              songs: [...section.songs, song],
+            }
+          : section,
+      ),
     });
   }
 
@@ -559,9 +590,15 @@ export class SongService {
     patch: Partial<
       Pick<
         SetlistSong,
-        'title' | 'plannedKey' | 'liveKey' | 'notes' | 'structure'
+        | 'title'
+        | 'plannedKey'
+        | 'liveKey'
+        | 'notes'
+        | 'structure'
+        | 'steps'
+        | 'kind'
       >
-    >
+    >,
   ): void {
     const setlist = this.setlistsSubject.value[setlistId];
 
@@ -570,18 +607,18 @@ export class SongService {
     }
 
     this.updateSetlist(setlistId, {
-      sections: setlist.sections.map(section => ({
+      sections: setlist.sections.map((section) => ({
         ...section,
-        songs: section.songs.map(song =>
+        songs: section.songs.map((song) =>
           song.entryId === entryId
             ? {
-              ...song,
-              ...patch,
-              keys: [patch.liveKey ?? song.liveKey]
-            }
-            : song
-        )
-      }))
+                ...song,
+                ...patch,
+                keys: [patch.liveKey ?? song.liveKey],
+              }
+            : song,
+        ),
+      })),
     });
   }
 
@@ -593,12 +630,10 @@ export class SongService {
     }
 
     this.updateSetlist(setlistId, {
-      sections: setlist.sections.map(section => ({
+      sections: setlist.sections.map((section) => ({
         ...section,
-        songs: section.songs.filter(
-          song => song.entryId !== entryId
-        )
-      }))
+        songs: section.songs.filter((song) => song.entryId !== entryId),
+      })),
     });
   }
 
@@ -606,7 +641,7 @@ export class SongService {
     setlistId: string,
     sectionId: string,
     entryId: string,
-    direction: -1 | 1
+    direction: -1 | 1,
   ): void {
     const setlist = this.setlistsSubject.value[setlistId];
 
@@ -614,25 +649,20 @@ export class SongService {
       return;
     }
 
-    const sections = setlist.sections.map(section => {
+    const sections = setlist.sections.map((section) => {
       if (section.id !== sectionId) {
         return section;
       }
 
       const songs = [...section.songs];
-      const from = songs.findIndex(
-        song => song.entryId === entryId
-      );
+      const from = songs.findIndex((song) => song.entryId === entryId);
       const to = from + direction;
 
       if (from < 0 || to < 0 || to >= songs.length) {
         return section;
       }
 
-      [songs[from], songs[to]] = [
-        songs[to],
-        songs[from]
-      ];
+      [songs[from], songs[to]] = [songs[to], songs[from]];
 
       return { ...section, songs };
     });
@@ -643,31 +673,24 @@ export class SongService {
   moveSongToSection(
     setlistId: string,
     entryId: string,
-    targetId: string
+    targetId: string,
   ): void {
     const setlist = this.setlistsSubject.value[setlistId];
 
-    const song = setlist?.songs.find(
-      entry => entry.entryId === entryId
-    );
+    const song = setlist?.songs.find((entry) => entry.entryId === entryId);
 
-    if (
-      !song ||
-      !setlist.sections.some(section => section.id === targetId)
-    ) {
+    if (!song || !setlist.sections.some((section) => section.id === targetId)) {
       return;
     }
 
     this.updateSetlist(setlistId, {
-      sections: setlist.sections.map(section => ({
+      sections: setlist.sections.map((section) => ({
         ...section,
         songs: [
-          ...section.songs.filter(
-            entry => entry.entryId !== entryId
-          ),
-          ...(section.id === targetId ? [song] : [])
-        ]
-      }))
+          ...section.songs.filter((entry) => entry.entryId !== entryId),
+          ...(section.id === targetId ? [song] : []),
+        ],
+      })),
     });
   }
 
@@ -675,14 +698,8 @@ export class SongService {
   // Current song and up next
   // --------------------------------------------------
 
-  selectEntry(
-    entryId: string,
-    clearOverride = true
-  ): void {
-    const found = this.findEntry(
-      this.broadcastSetlistSubject.value,
-      entryId
-    );
+  selectEntry(entryId: string, clearOverride = true): void {
+    const found = this.findEntry(this.broadcastSetlistSubject.value, entryId);
 
     if (!found) {
       return;
@@ -692,20 +709,68 @@ export class SongService {
       this.nextOverride = null;
     }
 
-    this.messageService.updateCurrentSong({
-      song: found.song,
-      currentKey: found.song.liveKey,
-      currentSection: found.section.name,
-      isPlaying: true
-    });
+    const changedEntry = this.activeEntryId !== entryId;
+    const retainStep =
+      !changedEntry &&
+      !!found.song.steps?.some(
+        (step) => step.id === this.currentState().activeStepId,
+      );
+    this.activeEntryId = entryId;
+    if (changedEntry) this.appliedSteps = [];
+    const prayer = found.song.kind === 'prayer';
+    const entries = this.broadcastSetlistSubject.value.songs;
+    const accompanimentStart = this.nextOverride
+      ? entries.findIndex((item) => item.entryId === this.nextOverride)
+      : entries.findIndex((item) => item.entryId === entryId) + 1;
+    const accompaniment = prayer
+      ? (entries.slice(Math.max(0, accompanimentStart)).find((item) => item.kind !== 'prayer') ?? null)
+      : found.song;
+    const key = accompaniment?.liveKey ?? this.currentState().currentKey;
+    this.messageService.updateCurrentSong(
+      {
+        song: accompaniment,
+        currentKey: key,
+        currentSection: found.section.name,
+        isPlaying: true,
+        isPrayer: prayer,
+        activeStepId: retainStep
+          ? (this.currentState().activeStepId ?? null)
+          : null,
+        stepInstruction: prayer
+          ? (found.song.notes ?? '')
+          : retainStep
+            ? (this.currentState().stepInstruction ?? '')
+            : '',
+      },
+      RecipientRole.SONG_LEADER,
+      false,
+    );
+    if (prayer)
+      this.announce(
+        accompaniment
+          ? `PRAYER · Play ${accompaniment.title} softly · KEY ${key}${found.song.notes ? ' · ' + found.song.notes : ''}`
+          : `PRAYER · Play softly · KEY ${key}`,
+      );
+    else if (changedEntry)
+      this.announce(
+        `${found.song.title} · KEY ${key}${found.song.notes ? ' · ' + found.song.notes : ''}`,
+      );
+    if (found.section.purpose === 'minister') {
+      const stage = this.invitation$.value.stage;
+      if (stage !== 'come' && (!prayer || stage === 'waiting')) {
+        this.setInvitationStage(prayer ? 'prepare' : 'come');
+      }
+    }
   }
 
   setNext(entryId: string | null): void {
     this.nextOverride = entryId;
+    if (this.currentState().isPrayer && this.activeEntryId) {
+      this.selectEntry(this.activeEntryId, false);
+      return;
+    }
 
-    this.broadcastSetlistSubject.next(
-      this.broadcastSetlistSubject.value
-    );
+    this.broadcastSetlistSubject.next(this.broadcastSetlistSubject.value);
 
     this.liveLocal$.next();
   }
@@ -714,17 +779,14 @@ export class SongService {
     const songs = this.broadcastSetlistSubject.value.songs;
 
     if (this.nextOverride) {
-      return songs.find(
-        song => song.entryId === this.nextOverride
-      ) ?? null;
+      return songs.find((song) => song.entryId === this.nextOverride) ?? null;
     }
 
     const currentId =
+      this.activeEntryId ??
       (this.currentState().song as SetlistSong | null)?.entryId;
 
-    const currentIndex = songs.findIndex(
-      song => song.entryId === currentId
-    );
+    const currentIndex = songs.findIndex((song) => song.entryId === currentId);
 
     return songs[currentIndex + 1] ?? null;
   }
@@ -741,11 +803,10 @@ export class SongService {
     const songs = this.broadcastSetlistSubject.value.songs;
 
     const currentId =
+      this.activeEntryId ??
       (this.currentState().song as SetlistSong | null)?.entryId;
 
-    const currentIndex = songs.findIndex(
-      song => song.entryId === currentId
-    );
+    const currentIndex = songs.findIndex((song) => song.entryId === currentId);
 
     const previous = songs[currentIndex - 1];
 
@@ -760,7 +821,7 @@ export class SongService {
 
   setDirectKey(
     key: string,
-    sender: RecipientRole = RecipientRole.SONG_LEADER
+    sender: RecipientRole = RecipientRole.SONG_LEADER,
   ): void {
     this.ended$.next(false);
 
@@ -770,7 +831,7 @@ export class SongService {
       this.updateSong(
         this.broadcastSetlistIdSubject.value!,
         current.song.entryId,
-        { liveKey: key }
+        { liveKey: key },
       );
 
       this.patchLiveSong(current.song.entryId, key);
@@ -778,18 +839,18 @@ export class SongService {
 
     const updatedSong: SetlistSong | null = current
       ? {
-        ...current.song,
-        liveKey: key,
-        keys: [key]
-      }
+          ...current.song,
+          liveKey: key,
+          keys: [key],
+        }
       : null;
 
     this.messageService.updateCurrentSong(
       {
         currentKey: key,
-        ...(updatedSong ? { song: updatedSong } : {})
+        ...(updatedSong ? { song: updatedSong } : {}),
       },
-      sender
+      sender,
     );
   }
 
@@ -808,7 +869,7 @@ export class SongService {
       const section = current.section;
 
       const start = section.songs.findIndex(
-        song => song.entryId === current.song.entryId
+        (song) => song.entryId === current.song.entryId,
       );
 
       const songs = [...section.songs];
@@ -819,14 +880,14 @@ export class SongService {
       for (let index = start; index < songs.length; index++) {
         const song = songs[index];
 
-        if (song.liveKey !== oldKey) {
+        if (song.kind === 'prayer' || song.liveKey !== oldKey) {
           break;
         }
 
         songs[index] = {
           ...song,
           liveKey: newKey,
-          keys: [newKey]
+          keys: [newKey],
         };
 
         changedKeys.set(song.entryId, newKey);
@@ -838,47 +899,43 @@ export class SongService {
 
       if (draft) {
         this.updateSetlist(setlistId, {
-          sections: draft.sections.map(draftSection => ({
+          sections: draft.sections.map((draftSection) => ({
             ...draftSection,
-            songs: draftSection.songs.map(song => {
+            songs: draftSection.songs.map((song) => {
               const key = changedKeys.get(song.entryId);
 
               return key !== undefined
                 ? {
-                  ...song,
-                  liveKey: key,
-                  keys: [key]
-                }
+                    ...song,
+                    liveKey: key,
+                    keys: [key],
+                  }
                 : song;
-            })
-          }))
+            }),
+          })),
         });
       }
 
       const live = this.broadcastSetlistSubject.value;
 
-      const sections = live.sections.map(liveSection =>
-        liveSection.id === section.id
-          ? { ...liveSection, songs }
-          : liveSection
+      const sections = live.sections.map((liveSection) =>
+        liveSection.id === section.id ? { ...liveSection, songs } : liveSection,
       );
 
-      this.broadcastSetlistSubject.next(
-        this.normalize({ ...live, sections })
-      );
+      this.broadcastSetlistSubject.next(this.normalize({ ...live, sections }));
     }
 
     const updatedSong: SetlistSong | null = current
       ? {
-        ...current.song,
-        liveKey: newKey,
-        keys: [newKey]
-      }
+          ...current.song,
+          liveKey: newKey,
+          keys: [newKey],
+        }
       : null;
 
     this.messageService.updateCurrentSong({
       currentKey: newKey,
-      ...(updatedSong ? { song: updatedSong } : {})
+      ...(updatedSong ? { song: updatedSong } : {}),
     });
   }
 
@@ -904,6 +961,8 @@ export class SongService {
     // Saved setlists remain available for future use.
     this.setBroadcastSetlist(null);
     this.clearProjectionPreview();
+    this.suspended = null;
+    this.resetInvitation();
 
     this.endingAt$.next(null);
     this.ended$.next(true);
@@ -913,9 +972,275 @@ export class SongService {
       currentKey: '?',
       currentSection: '',
       isPlaying: false,
+      isPrayer: false,
+      activeStepId: null,
+      stepInstruction: '',
     });
   }
-  
+
+  // Service flow and reusable section templates.
+  private announce(
+    text: string,
+    sender = RecipientRole.SONG_LEADER,
+    recipients = [RecipientRole.MUSICIAN],
+  ): void {
+    this.messageService.sendMessage({
+      type: MessageType.SERVICE_COORDINATION,
+      content: { text },
+      sender,
+      recipients,
+    });
+  }
+
+  leaveSetlist(): void {
+    const live = this.snapshot();
+    if (!live.setlist.id) return;
+    const saved = {
+      setlist: structuredClone(live.setlist),
+      activeEntryId: this.activeEntryId,
+      nextOverride: this.nextOverride,
+      appliedSteps: [...this.appliedSteps],
+      current: structuredClone(live.current),
+    };
+    this.setBroadcastSetlist(null);
+    this.suspended = saved;
+    this.liveLocal$.next();
+  }
+
+  resumeSetlist(): void {
+    const saved = this.suspended;
+    if (!saved) return;
+    this.broadcastSetlistIdSubject.next(saved.setlist.id);
+    this.broadcastSetlistSubject.next(this.normalize(saved.setlist));
+    this.nextOverride = saved.nextOverride;
+    this.appliedSteps = saved.appliedSteps ?? [];
+    this.activeEntryId = saved.activeEntryId;
+    this.suspended = null;
+    this.messageService.setCurrentSongStateFromRemote(saved.current);
+    const id = saved.activeEntryId ?? saved.setlist.songs[0]?.entryId;
+    if (id) this.selectEntry(id, false);
+    this.liveLocal$.next();
+  }
+
+  prayerNow(): void {
+    this.ended$.next(false);
+    if (this.broadcastSetlistIdSubject.value) this.leaveSetlist();
+    this.messageService.updateCurrentSong(
+      { isPrayer: true, activeStepId: null, stepInstruction: '' },
+      RecipientRole.SONG_LEADER,
+      false,
+    );
+    this.announce(
+      `PRAYER · Play softly · KEY ${this.currentState().currentKey}`,
+    );
+  }
+
+  finishPrayer(): void {
+    this.messageService.updateCurrentSong(
+      { isPrayer: false },
+      RecipientRole.SONG_LEADER,
+      false,
+    );
+    this.announce('Prayer finished');
+  }
+
+  activateStep(stepId: string): void {
+    const current = this.currentBroadcastEntry();
+    if (!current || this.currentState().isPrayer) return;
+    const step = current.song.steps?.find((item) => item.id === stepId);
+    if (!step) return;
+    let key = this.currentState().currentKey;
+    if (step.keyAction === 'set' && step.key) key = step.key;
+    if (!this.appliedSteps.includes(step.id)) {
+      if (step.keyAction === 'up' || step.keyAction === 'down') {
+        key = this.transpose(key, step.keyAction === 'up' ? 1 : -1) ?? key;
+        // Do not consume a relative action when the key is unknown.
+        if (MUSICAL_KEYS.includes(key as (typeof MUSICAL_KEYS)[number]))
+          this.appliedSteps.push(step.id);
+      }
+    }
+    this.updateSong(
+      this.broadcastSetlistIdSubject.value!,
+      current.song.entryId,
+      { liveKey: key },
+    );
+    this.patchLiveSong(current.song.entryId, key);
+    this.messageService.updateCurrentSong(
+      {
+        song: { ...current.song, liveKey: key, keys: [key] } as SetlistSong,
+        currentKey: key,
+        activeStepId: step.id,
+        stepInstruction: step.instruction,
+      },
+      RecipientRole.SONG_LEADER,
+      false,
+    );
+    this.announce(
+      `${step.label} · KEY ${key}${step.instruction ? ' · ' + step.instruction : ''}`,
+    );
+  }
+
+  saveTemplate(name: string, setlistId: string): void {
+    const list = this.setlistsSubject.value[setlistId];
+    if (!list || !name.trim()) return;
+    const id = this.generateId('template');
+    const value: SectionTemplate = {
+      id,
+      name: name.trim(),
+      sections: list.sections.map((s) => ({
+        name: s.name,
+        purpose: s.purpose ?? 'normal',
+      })),
+    };
+    this.templates$.next({ ...this.templates$.value, [id]: value });
+    this.templatesLocal$.next({ id, value });
+  }
+
+  createFromTemplate(name: string, templateId: string): string {
+    const template = this.templates$.value[templateId];
+    const id = this.createSetlist({ name });
+    const sections: SetlistSection[] =
+      templateId === 'sunday'
+        ? ['Praise', 'Worship', 'Welcoming minister'].map((name, i) => ({
+            id: this.generateId('section'),
+            name,
+            purpose: i === 2 ? 'minister' : 'normal',
+            songs: [],
+          }))
+        : (template?.sections ?? []).map((s) => ({
+            ...s,
+            id: this.generateId('section'),
+            songs: [],
+          }));
+    sections.forEach((section) => {
+      if (section.purpose === 'minister') section.songs.push(this.makePrayer());
+    });
+    this.updateSetlist(id, { sections });
+    return id;
+  }
+
+  private makePrayer(): SetlistSong {
+    return {
+      id: Date.now(),
+      entryId: this.generateId('prayer'),
+      kind: 'prayer',
+      title: 'Prayer',
+      plannedKey: '?',
+      liveKey: '?',
+      keys: ['?'],
+      tempo: 0,
+      structure: [],
+      steps: [],
+      notes: '',
+    };
+  }
+
+  addPrayer(listId: string, sectionId: string): void {
+    const list = this.setlistsSubject.value[listId];
+    if (!list) return;
+    this.updateSetlist(listId, {
+      sections: list.sections.map((s) =>
+        s.id === sectionId
+          ? { ...s, songs: [...s.songs, this.makePrayer()] }
+          : s,
+      ),
+    });
+  }
+
+  setSectionPurpose(
+    listId: string,
+    sectionId: string,
+    purpose: 'normal' | 'minister',
+  ): void {
+    const list = this.setlistsSubject.value[listId];
+    if (!list) return;
+    this.updateSetlist(listId, {
+      sections: list.sections.map((s) =>
+        s.id !== sectionId
+          ? s
+          : {
+              ...s,
+              purpose,
+              songs:
+                purpose === 'minister' &&
+                s.purpose !== 'minister' &&
+                !s.songs.some((x) => x.kind === 'prayer')
+                  ? [this.makePrayer(), ...s.songs]
+                  : s.songs,
+            },
+      ),
+    });
+  }
+
+  ingestInvitation(value: Partial<InvitationState> | null): void {
+    this.invitation$.next({
+      stage: value?.stage ?? 'waiting',
+      hold: value?.hold ?? false,
+      resolved: value?.resolved ?? false,
+    });
+  }
+
+  private patchInvitation(patch: Partial<InvitationState>): void {
+    this.invitation$.next({ ...this.invitation$.value, ...patch });
+    this.invitationLocal$.next(patch);
+  }
+
+  resetInvitation(): void {
+    this.patchInvitation({ stage: 'waiting', hold: false, resolved: false });
+  }
+
+  private setInvitationStage(stage: 'prepare' | 'come'): void {
+    this.patchInvitation({ stage });
+    this.announce(
+      'Prepare the minister’s microphone',
+      RecipientRole.SONG_LEADER,
+      [RecipientRole.SOUND_TEAM],
+    );
+    this.announce(
+      this.invitation$.value.hold
+        ? 'INVITATION ON HOLD · Please wait'
+        : stage === 'prepare'
+          ? 'PREPARE TO TAKE THE PULPIT'
+          : 'COME TO THE PULPIT',
+      RecipientRole.SONG_LEADER,
+      [RecipientRole.DEACON, RecipientRole.PASTOR, RecipientRole.SOUND_TEAM],
+    );
+  }
+
+  holdInvitation(): void {
+    this.patchInvitation({ hold: true, resolved: false });
+    this.announce(
+      'TECHNICAL HITCH · Song leader: buy a few minutes. Pastor and deacon: please wait.',
+      RecipientRole.SOUND_TEAM,
+      [RecipientRole.ALL],
+    );
+  }
+
+  resolveInvitationIssue(): void {
+    this.patchInvitation({ resolved: true });
+    this.announce(
+      'TECHNICAL ISSUE RESOLVED · Await song leader’s signal to continue.',
+      RecipientRole.SOUND_TEAM,
+      [RecipientRole.ALL],
+    );
+  }
+
+  continueInvitation(): void {
+    if (!this.invitation$.value.hold || !this.invitation$.value.resolved)
+      return;
+    this.patchInvitation({ hold: false, resolved: false });
+    const stage = this.invitation$.value.stage;
+    this.announce(
+      stage === 'come'
+        ? 'COME TO THE PULPIT'
+        : stage === 'prepare'
+          ? 'PREPARE TO TAKE THE PULPIT'
+          : 'HOLD CLEARED · Not yet time to come',
+      RecipientRole.SONG_LEADER,
+      [RecipientRole.ALL],
+    );
+  }
+
   // --------------------------------------------------
   // Internal helpers
   // --------------------------------------------------
@@ -928,28 +1253,22 @@ export class SongService {
     section: SetlistSection;
     song: SetlistSong;
   } | null {
-    const entryId =
-      (this.currentState().song as SetlistSong | null)?.entryId;
+    const entryId = (this.currentState().song as SetlistSong | null)?.entryId;
 
     return entryId
-      ? this.findEntry(
-        this.broadcastSetlistSubject.value,
-        entryId
-      )
+      ? this.findEntry(this.broadcastSetlistSubject.value, entryId)
       : null;
   }
 
   private findEntry(
     setlist: Setlist,
-    entryId: string
+    entryId: string,
   ): {
     section: SetlistSection;
     song: SetlistSong;
   } | null {
     for (const section of setlist.sections) {
-      const song = section.songs.find(
-        entry => entry.entryId === entryId
-      );
+      const song = section.songs.find((entry) => entry.entryId === entryId);
 
       if (song) {
         return { section, song };
@@ -959,45 +1278,35 @@ export class SongService {
     return null;
   }
 
-  private transpose(
-    key: string,
-    step: number
-  ): string | null {
-    const index = MUSICAL_KEYS.indexOf(
-      key as typeof MUSICAL_KEYS[number]
-    );
+  private transpose(key: string, step: number): string | null {
+    const index = MUSICAL_KEYS.indexOf(key as (typeof MUSICAL_KEYS)[number]);
 
     if (index < 0) {
       return null;
     }
 
     return MUSICAL_KEYS[
-    (index + step + MUSICAL_KEYS.length) % MUSICAL_KEYS.length
-      ];
+      (index + step + MUSICAL_KEYS.length) % MUSICAL_KEYS.length
+    ];
   }
 
-  private patchLiveSong(
-    entryId: string,
-    liveKey: string
-  ): void {
+  private patchLiveSong(entryId: string, liveKey: string): void {
     const live = this.broadcastSetlistSubject.value;
 
-    const sections = live.sections.map(section => ({
+    const sections = live.sections.map((section) => ({
       ...section,
-      songs: section.songs.map(song =>
+      songs: section.songs.map((song) =>
         song.entryId === entryId
           ? {
-            ...song,
-            liveKey,
-            keys: [liveKey]
-          }
-          : song
-      )
+              ...song,
+              liveKey,
+              keys: [liveKey],
+            }
+          : song,
+      ),
     }));
 
-    this.broadcastSetlistSubject.next(
-      this.normalize({ ...live, sections })
-    );
+    this.broadcastSetlistSubject.next(this.normalize({ ...live, sections }));
   }
 
   private commit(map: Record<string, Setlist>): void {
@@ -1011,55 +1320,58 @@ export class SongService {
   private recomputeActiveSetlist(): void {
     const activeId = this.activeSetlistIdSubject.value;
 
-    const active = activeId
-      ? this.setlistsSubject.value[activeId]
-      : null;
+    const active = activeId ? this.setlistsSubject.value[activeId] : null;
 
-    this.activeSetlistSubject.next(
-      active ?? this.emptySetlist()
-    );
+    this.activeSetlistSubject.next(active ?? this.emptySetlist());
   }
 
   private normalize(raw: Setlist): Setlist {
     // Compatibility with older flat setlists.
     const sourceSections: SetlistSection[] =
-      raw.sections ?? (
-        raw.songs?.length
-          ? [{
-            id: `${raw.id}_section`,
-            name: 'Setlist',
-            songs: raw.songs
-          }]
-          : []
-      );
+      raw.sections ??
+      (raw.songs?.length
+        ? [
+            {
+              id: `${raw.id}_section`,
+              name: 'Setlist',
+              songs: raw.songs,
+            },
+          ]
+        : []);
 
-    const sections = sourceSections.map(section => ({
+    const sections = sourceSections.map((section) => ({
       ...section,
       songs: (section.songs ?? []).map((song, index) => {
-        const plannedKey =
-          song.plannedKey ?? song.keys?.[0] ?? 'C';
+        const plannedKey = song.plannedKey ?? song.keys?.[0] ?? 'C';
 
-        const liveKey =
-          song.liveKey ?? song.keys?.[0] ?? plannedKey;
+        const liveKey = song.liveKey ?? song.keys?.[0] ?? plannedKey;
 
         return {
           ...song,
           entryId:
-            song.entryId ??
-            `${raw.id}_${section.id}_${song.id}_${index}`,
+            song.entryId ?? `${raw.id}_${section.id}_${song.id}_${index}`,
           plannedKey,
           liveKey,
           keys: [liveKey],
-          structure: song.structure ?? []
+          kind: song.kind ?? 'song',
+          steps:
+            song.steps ??
+            (song.structure ?? []).map((label, i) => ({
+              id: `${song.entryId ?? song.id}_step_${i}`,
+              label,
+              instruction: '',
+              keyAction: 'keep' as const,
+            })),
+          structure: song.structure ?? [],
         };
-      })
+      }),
     }));
 
     return {
       ...raw,
       date: new Date(raw.date),
       sections,
-      songs: sections.flatMap(section => section.songs)
+      songs: sections.flatMap((section) => section.songs),
     };
   }
 
@@ -1069,7 +1381,7 @@ export class SongService {
       name: '',
       date: new Date(),
       sections: [],
-      songs: []
+      songs: [],
     };
   }
 

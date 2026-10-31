@@ -27,36 +27,22 @@
   </header>
 
   <main>
+    <app-invitation-status
+      *ngIf="showInvitation"
+      [sound]="isSound"
+    ></app-invitation-status>
     <div class="page-heading">
       <span class="eyebrow">Together in service</span>
       <h1>{{ title }}</h1>
       <p>{{ subtitle }}</p>
     </div>
 
-    <!-- One incoming alert, with the whole page changing colour -->
-    <section
-      *ngIf="incoming"
-      class="incoming"
-      role="alert"
-      aria-atomic="true"
-    >
-      <small>
-        FROM {{ roleLabel(incoming.sender) }}
-      </small>
-
-      <strong>{{ messageText(incoming) }}</strong>
-
-      <span *ngIf="incoming.content.requestText">
-        Regarding: {{ incoming.content.requestText }}
-      </span>
-    </section>
-
     <section class="service-context" *ngIf="showServiceContext">
       <div>
         <small>CURRENT SONG</small>
 
         <strong>
-          {{ state?.song?.title || 'Spontaneous worship' }}
+          {{ state?.song?.title || "Live musicians display" }}
         </strong>
 
         <span *ngIf="state?.currentSection">
@@ -66,22 +52,17 @@
 
       <div class="current-key">
         <small>KEY</small>
-        <strong>{{ state?.currentKey || '?' }}</strong>
+        <strong>{{ state?.currentKey || "?" }}</strong>
       </div>
 
       <div class="next-song">
         <small>UP NEXT</small>
-        <strong>{{ nextSong?.title || '—' }}</strong>
+        <strong>{{ nextSong?.title || "—" }}</strong>
 
-        <span *ngIf="nextSong">
-          Key {{ nextSong.liveKey }}
-        </span>
+        <span *ngIf="nextSong"> Key {{ nextSong.liveKey }} </span>
       </div>
 
-      <p
-        *ngIf="canSetKey && state?.song?.notes"
-        class="song-notes"
-      >
+      <p *ngIf="canSetKey && state?.song?.notes" class="song-notes">
         {{ state?.song?.notes }}
       </p>
     </section>
@@ -95,18 +76,13 @@
         </div>
       </div>
 
-      <p
-        *ngIf="keyRequested"
-        class="key-request"
-        role="status"
-      >
-        The song leader is asking which key is being played.
-        Select it below.
+      <p *ngIf="keyRequested" class="key-request" role="status">
+        The song leader is asking which key is being played. Select it below.
       </p>
 
       <p *ngIf="!keyRequested" class="helper">
-        Selecting a key updates the current key on the leader
-        and musicians screens.
+        Selecting a key updates the current key on the leader and musicians
+        screens.
       </p>
 
       <div class="keys">
@@ -125,10 +101,7 @@
     <div class="console-grid">
       <div class="main-column">
         <!-- Predefined actions -->
-        <section
-          *ngFor="let group of groups"
-          class="panel"
-        >
+        <section *ngFor="let group of groups" class="panel">
           <div class="section-heading">
             <div>
               <span class="eyebrow">Quick communication</span>
@@ -148,10 +121,7 @@
         </section>
 
         <!-- Sound-team replies to a selected request -->
-        <section
-          *ngIf="replyOptions.length"
-          class="panel reply-panel"
-        >
+        <section *ngIf="replyOptions.length" class="panel reply-panel">
           <div class="section-heading">
             <div>
               <span class="eyebrow">Respond clearly</span>
@@ -159,9 +129,7 @@
             </div>
           </div>
 
-          <ng-container
-            *ngIf="selectedRequest; else noSelectedRequest"
-          >
+          <ng-container *ngIf="selectedRequest; else noSelectedRequest">
             <div class="reply-context">
               <small>
                 REPLYING TO
@@ -184,15 +152,13 @@
             </div>
 
             <p class="helper">
-              The song leader receives a copy.
-              Select another message below to reply to it.
+              The song leader receives a copy. Select another message below to
+              reply to it.
             </p>
           </ng-container>
 
           <ng-template #noSelectedRequest>
-            <p class="empty">
-              Incoming requests will appear here.
-            </p>
+            <p class="empty">Incoming requests will appear here.</p>
           </ng-template>
         </section>
 
@@ -212,14 +178,12 @@
             *ngFor="let message of recent"
             type="button"
             class="message-row"
-            [class.selected]="
-              selectedRequest?.id === message.id
-            "
+            [class.selected]="selectedRequest?.id === message.id"
             (click)="selectRequest(message)"
           >
             <span class="message-meta">
               <strong>{{ roleLabel(message.sender) }}</strong>
-              <small>{{ message.timestamp | date:'HH:mm' }}</small>
+              <small>{{ message.timestamp | date: "HH:mm" }}</small>
             </span>
 
             <span class="message-text">
@@ -264,15 +228,11 @@
               <label
                 *ngFor="let recipient of availableRecipients"
                 class="recipient-chip"
-                [class.selected]="
-                  customRecipients.includes(recipient.value)
-                "
+                [class.selected]="customRecipients.includes(recipient.value)"
               >
                 <input
                   type="checkbox"
-                  [checked]="
-                    customRecipients.includes(recipient.value)
-                  "
+                  [checked]="customRecipients.includes(recipient.value)"
                   (change)="toggleRecipient(recipient.value)"
                 />
 
@@ -280,17 +240,12 @@
               </label>
             </div>
 
-            <p class="helper">
-              The song leader is copied on team messages.
-            </p>
+            <p class="helper">The song leader is copied on team messages.</p>
 
             <button
               type="submit"
               class="primary-button"
-              [disabled]="
-                !customText.trim() ||
-                !customRecipients.length
-              "
+              [disabled]="!customText.trim() || !customRecipients.length"
             >
               Send message
             </button>
@@ -299,11 +254,7 @@
       </aside>
     </div>
 
-    <div
-      *ngIf="feedback"
-      class="send-feedback"
-      role="status"
-    >
+    <div *ngIf="feedback" class="send-feedback" role="status">
       {{ feedback }}
     </div>
   </main>

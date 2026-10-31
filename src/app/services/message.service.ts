@@ -9,7 +9,7 @@ export enum MessageType {
   GENERAL_COMMUNICATION = 'GENERAL_COMMUNICATION',
   SERVICE_COORDINATION = 'SERVICE_COORDINATION',
   CUSTOM_MESSAGE = 'CUSTOM_MESSAGE',
-  ACKNOWLEDGMENT = 'ACKNOWLEDGMENT'
+  ACKNOWLEDGMENT = 'ACKNOWLEDGMENT',
 }
 
 export enum RecipientRole {
@@ -20,7 +20,8 @@ export enum RecipientRole {
   DEACON = 'DEACON',
   INTERPRETER = 'interpreter',
   PROJECTION_TEAM = 'projection_team',
-  ALL = 'ALL'
+  PASTOR = 'PASTOR',
+  ALL = 'ALL',
 }
 
 export interface Message {
@@ -39,6 +40,14 @@ export interface Message {
   expiresAt?: number;
 }
 
+export interface SongStep {
+  id: string;
+  label: string;
+  instruction: string;
+  keyAction: 'keep' | 'set' | 'up' | 'down';
+  key?: string;
+}
+
 export interface Song {
   id: number;
   title: string;
@@ -48,6 +57,8 @@ export interface Song {
   tempo: number;
 
   structure: string[];
+  steps?: SongStep[];
+  kind?: 'song' | 'prayer';
   notes?: string;
 }
 
@@ -60,10 +71,13 @@ export interface CurrentSongState {
 
   currentSection?: string;
   isPlaying: boolean;
+  isPrayer?: boolean;
+  activeStepId?: string | null;
+  stepInstruction?: string;
 }
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class MessageService {
   private readonly cueDurationMs = 4000;
@@ -75,25 +89,22 @@ export class MessageService {
   // Only messages created on this device. Firebase subscribes to this.
   private readonly messagesLocalSubject = new Subject<Message>();
 
-  private readonly currentSongSubject =
-    new BehaviorSubject<CurrentSongState>({
-      song: null,
-      currentKey: '?',
-      tempo: 0,
-      isPlaying: false
-    });
+  private readonly currentSongSubject = new BehaviorSubject<CurrentSongState>({
+    song: null,
+    currentKey: '?',
+    tempo: 0,
+    isPlaying: false,
+  });
 
   // Only state changes initiated on this device.
-  private readonly currentSongLocalSubject =
-    new Subject<CurrentSongState>();
+  private readonly currentSongLocalSubject = new Subject<CurrentSongState>();
 
   readonly messages$ = this.messagesSubject.asObservable();
   readonly messagesLocal$ = this.messagesLocalSubject.asObservable();
 
   readonly currentSong$ = this.currentSongSubject.asObservable();
 
-  readonly currentSongLocal$ =
-    this.currentSongLocalSubject.asObservable();
+  readonly currentSongLocal$ = this.currentSongLocalSubject.asObservable();
 
   private messageHistory: Message[] = [];
 
@@ -109,7 +120,7 @@ export class MessageService {
       id: this.generateId(),
       timestamp: new Date(now),
       acknowledged: false,
-      expiresAt: now + this.cueDurationMs
+      expiresAt: now + this.cueDurationMs,
     };
 
     this.rememberMessage(completeMessage);
@@ -131,7 +142,7 @@ export class MessageService {
     }
 
     const alreadyReceived = this.messageHistory.some(
-      existing => existing.id === message.id
+      (existing) => existing.id === message.id,
     );
 
     if (alreadyReceived) {
@@ -139,9 +150,10 @@ export class MessageService {
     }
 
     // Firebase serializes Date objects, so restore the timestamp.
-    const timestamp = message.timestamp instanceof Date
-      ? message.timestamp
-      : new Date(message.timestamp);
+    const timestamp =
+      message.timestamp instanceof Date
+        ? message.timestamp
+        : new Date(message.timestamp);
 
     if (!Number.isFinite(timestamp.getTime())) {
       return;
@@ -149,7 +161,7 @@ export class MessageService {
 
     const receivedMessage: Message = {
       ...message,
-      timestamp
+      timestamp,
     };
 
     this.rememberMessage(receivedMessage);
@@ -158,12 +170,16 @@ export class MessageService {
     this.messagesSubject.next(receivedMessage);
   }
 
-  updateCurrentSong(songState: Partial<CurrentSongState>, sender: RecipientRole = RecipientRole.SONG_LEADER): void {
+  updateCurrentSong(
+    songState: Partial<CurrentSongState>,
+    sender: RecipientRole = RecipientRole.SONG_LEADER,
+    announce = true,
+  ): void {
     const currentState = this.currentSongSubject.getValue();
 
     const nextState: CurrentSongState = {
       ...currentState,
-      ...songState
+      ...songState,
     };
 
     // Persistent state updates locally first.
@@ -173,19 +189,20 @@ export class MessageService {
     this.currentSongLocalSubject.next(nextState);
 
     // Selecting a key again should still produce a visible cue.
-    if (songState.currentKey) {
+    if (announce && songState.currentKey) {
       this.sendMessage({
         type: MessageType.KEY_CHANGE,
         content: {
-          key: songState.currentKey
+          key: songState.currentKey,
         },
         sender,
-        recipients: [RecipientRole.ALL]
+        recipients: [RecipientRole.ALL],
       });
     }
 
     // Avoid creating a second simultaneous cue when a key was also sent.
     if (
+      announce &&
       songState.song &&
       songState.song !== currentState.song &&
       !songState.currentKey
@@ -193,10 +210,10 @@ export class MessageService {
       this.sendMessage({
         type: MessageType.GENERAL_COMMUNICATION,
         content: {
-          text: `Now playing: ${songState.song.title}`
+          text: `Now playing: ${songState.song.title}`,
         },
         sender,
-        recipients: [RecipientRole.MUSICIAN]
+        recipients: [RecipientRole.MUSICIAN],
       });
     }
   }
@@ -207,8 +224,8 @@ export class MessageService {
   }
 
   getMessagesForRole(role: RecipientRole): Observable<Message> {
-    return new Observable<Message>(observer => {
-      const subscription = this.messages$.subscribe(message => {
+    return new Observable<Message>((observer) => {
+      const subscription = this.messages$.subscribe((message) => {
         const recipients = message.recipients;
 
         if (!Array.isArray(recipients)) {
@@ -216,19 +233,18 @@ export class MessageService {
         }
 
         const intendedForRole =
-          recipients.includes(role) ||
-          recipients.includes(RecipientRole.ALL);
+          recipients.includes(role) || recipients.includes(RecipientRole.ALL);
 
         if (!intendedForRole) {
           return;
         }
 
-        const timestamp = message.timestamp instanceof Date
-          ? message.timestamp.getTime()
-          : new Date(message.timestamp).getTime();
+        const timestamp =
+          message.timestamp instanceof Date
+            ? message.timestamp.getTime()
+            : new Date(message.timestamp).getTime();
 
-        const expiresAt =
-          message.expiresAt ?? timestamp + this.cueDurationMs;
+        const expiresAt = message.expiresAt ?? timestamp + this.cueDurationMs;
 
         // Expired cues may remain in history but must not flash again.
         if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
@@ -245,7 +261,7 @@ export class MessageService {
   acknowledgeMessage(messageId: string, role: RecipientRole): void {
     // Retained for existing screens. Musicians do not acknowledge cues.
     const message = this.messageHistory.find(
-      existing => existing.id === messageId
+      (existing) => existing.id === messageId,
     );
 
     if (!message) {
@@ -261,16 +277,12 @@ export class MessageService {
   }
 
   private rememberMessage(message: Message): void {
-    this.messageHistory = [
-      ...this.messageHistory,
-      message
-    ].slice(-this.historyLimit);
+    this.messageHistory = [...this.messageHistory, message].slice(
+      -this.historyLimit,
+    );
   }
 
   private generateId(): string {
-    return (
-      Date.now().toString(36) +
-      Math.random().toString(36).slice(2)
-    );
+    return Date.now().toString(36) + Math.random().toString(36).slice(2);
   }
 }
