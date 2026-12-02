@@ -30,6 +30,7 @@ export class CueInboxService implements OnDestroy {
       const roles: Record<string, RecipientRole> = {
         '/song-leader': RecipientRole.SONG_LEADER,
         '/song-list-creation': RecipientRole.SONG_LEADER,
+        '/catalogue': RecipientRole.SONG_LEADER,
         '/musician': RecipientRole.MUSICIAN,
         '/pianist': RecipientRole.PIANIST,
         '/sound-team': RecipientRole.SOUND_TEAM,

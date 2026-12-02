@@ -1,3 +1,9 @@
+import {
+  ProjectionAction,
+  reduceProjection,
+  reduceProjectionLive,
+} from '../projection/projection-reducer';
+import { CatalogueService } from '../catalogue/catalogue.service';
 import { Injectable, NgZone, signal } from '@angular/core';
 import { initializeApp } from 'firebase/app';
 
@@ -8,6 +14,7 @@ import {
   onValue,
   ref,
   update,
+  runTransaction,
 } from 'firebase/database';
 
 import { Message, MessageService } from './message.service';
@@ -18,6 +25,7 @@ interface RealtimeConfig {
   firebaseDatabaseUrl: string;
   projectId?: string;
   roomId?: string;
+  catalogueId?: string;
 }
 
 @Injectable({
@@ -39,6 +47,7 @@ export class RealtimeSyncService {
   private db?: Database;
   private path = '';
   private initialized = false;
+  private lastProjectionRevision = ''; 
 
   private readonly clientId =
     crypto.randomUUID?.() ??
@@ -59,6 +68,7 @@ export class RealtimeSyncService {
   private cueSlot = 0;
 
   constructor(
+    private catalogue: CatalogueService,
     private messages: MessageService,
     private songs: SongService,
     private zone: NgZone,
@@ -136,6 +146,14 @@ export class RealtimeSyncService {
         connectDatabaseEmulator(this.db, location.hostname, 9000);
       }
 
+      // Keep a stable church catalogue when separate service rooms are introduced.
+      const catalogueId = config.catalogueId || roomId;
+      if (!/^[a-zA-Z0-9_-]{1,80}$/.test(catalogueId)) {
+        throw new Error(
+          'catalogueId must use 1–80 letters, numbers, hyphens or underscores.',
+        );
+      }
+      this.catalogue.configure(this.db, catalogueId, () => this.canSend);
       this.listenForConnection();
       this.listenForState();
       this.listenForMessages();
@@ -176,7 +194,8 @@ export class RealtimeSyncService {
 
           // Local changes have already updated this device.
           // Do not reapply our own optimistic Firebase events.
-          if (data._originId !== this.clientId || !this.ready()) {
+          const revision = data.live?._projectionRevision || '';
+          if (data._originId !== this.clientId || !this.ready() || revision !== this.lastProjectionRevision) {
             this.knownLists = data.setlists || {};
 
             this.songs.setSetlistsFromRemote(this.knownLists);
@@ -187,6 +206,7 @@ export class RealtimeSyncService {
             this.songs.ingestProjectionPreview(data.projectionPreview ?? null);
           }
 
+          this.lastProjectionRevision = revision;
           this.ready.set(true);
 
           if (!this.failed()) {
@@ -265,6 +285,22 @@ export class RealtimeSyncService {
   // --------------------------------------------------
 
   private bindLocalChanges(): void {
+    this.songs.songStarted$.subscribe((song) => {
+      const leader = this.catalogue.activeLeader();
+      if (
+        leader &&
+        song.catalogueId &&
+        !this.catalogue.preferredKey(song.catalogueId, leader.id)
+      ) {
+        void this.catalogue
+          .rememberFirstKey(song.catalogueId, song.keys[0], leader.id)
+          .catch((error) =>
+            this.catalogue.error.set(
+              `Starting key was not saved: ${this.errorMessage(error)}`,
+            ),
+          );
+      }
+    });
     this.songs.invitationLocal$.subscribe((patch) => {
       for (const [key, value] of Object.entries(patch))
         this.queue(`invitation/${key}`, value);
@@ -395,10 +431,67 @@ export class RealtimeSyncService {
   // Explicit saving and retry
   // --------------------------------------------------
 
+  async project(action: ProjectionAction): Promise<void> {
+    if (!this.db || !this.canSend)
+      throw new Error('Wait for the service connection.');
+    // Do not hold lyric navigation behind an unrelated catalogue import/key save.
+    this.sendBatch();
+    await Promise.all([...this.pendingWrites]);
+    if (this.error()) throw new Error(this.error());
+    let cues: Message[] = [];
+    const write = (async () => {
+      const revision = crypto.randomUUID();
+      let liveOnly = false;
+      let result = await runTransaction(ref(this.db!, `${this.path}/live`), (live) => {
+        const next = reduceProjectionLive(live, action);
+        return next ? { ...next, _projectionRevision: revision } : undefined;
+      }, { applyLocally: false });
+      if (result.committed) liveOnly = true;
+      else result = await runTransaction(
+        ref(this.db!, this.path),
+        (current) => {
+          const next = reduceProjection(current, action);
+          if (!next) return;
+          cues = next.cues;
+          return { ...next.room, _originId: this.clientId };
+        },
+        { applyLocally: false },
+      );
+      if (!result.committed)
+        throw new Error(
+          'The song or lyrics changed. Select a slide from the current song.',
+        );
+      const saved = result.snapshot.val();
+      this.zone.run(() => {
+        if (!liveOnly) {
+          this.knownLists = saved.setlists ?? {};
+          this.songs.setSetlistsFromRemote(this.knownLists);
+        }
+        this.songs.ingestLive(liveOnly ? saved : saved.live);
+        // Deliver only the committed attempt's musical cues.
+        for (const cue of cues)
+          this.messages.sendMessage({
+            type: cue.type,
+            content: cue.content,
+            sender: cue.sender,
+            recipients: cue.recipients,
+          });
+      });
+    })();
+    this.pending.update((n) => n + 1);
+    this.pendingWrites.add(write);
+    try {
+      await write;
+    } finally {
+      this.pendingWrites.delete(write);
+      this.pending.update((n) => n - 1);
+    }
+  }
+
   async flush(): Promise<void> {
     this.sendBatch();
 
-    await Promise.all([...this.pendingWrites]);
+    await Promise.all([...this.pendingWrites, this.catalogue.flush()]);
 
     if (this.error()) {
       throw new Error(this.error());
@@ -435,6 +528,8 @@ export class RealtimeSyncService {
     window.addEventListener('beforeunload', (event) => {
       const hasPendingChanges =
         this.pending() > 0 ||
+        this.catalogue.pending() > 0 ||
+        this.catalogue.loading() ||
         Object.keys(this.updates).length > 0 ||
         this.failed();
 

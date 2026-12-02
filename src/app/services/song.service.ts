@@ -1,3 +1,11 @@
+import { ProjectionSelection, activeProjectionSelection } from '../projection/projection-state';
+import { parseLyrics } from '../catalogue/catalogue-model';
+import {
+  projectionSlides,
+  projectionOptions,
+  ProjectionOptions,
+  DEFAULT_PROJECTION,
+} from '../projection/projection-model';
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, Subject } from 'rxjs';
 
@@ -63,6 +71,8 @@ export interface InvitationState {
   resolved: boolean;
 }
 export interface LiveServiceSnapshot {
+  projectionOptions?: ProjectionOptions;
+  projectionSelection?: ProjectionSelection | null;
   setlist: Setlist;
   current: CurrentSongState;
   nextOverride: string | null;
@@ -88,6 +98,10 @@ export interface ProjectionPreview {
   providedIn: 'root',
 })
 export class SongService {
+  readonly projectionSelection$ = new BehaviorSubject<ProjectionSelection | null>(null);
+  readonly projectionOptions$ = new BehaviorSubject<ProjectionOptions>({
+    ...DEFAULT_PROJECTION,
+  });
   private readonly setlistsSubject = new BehaviorSubject<
     Record<string, Setlist>
   >({});
@@ -119,6 +133,7 @@ export class SongService {
   private readonly broadcastSetlistLocalSubject = new Subject<string | null>();
 
   readonly liveLocal$ = new Subject<void>();
+  readonly songStarted$ = new Subject<Song>();
 
   readonly endingAt$ = new BehaviorSubject<number | null>(null);
 
@@ -173,6 +188,9 @@ export class SongService {
 
   constructor(private messageService: MessageService) {
     this.messageService.currentSongLocal$.subscribe(() => {
+      const selection = this.projectionSelection$.value;
+      if (selection && (selection.basePlaybackId !== (this.currentState().playbackId || null) || this.currentState().isPrayer))
+        this.projectionSelection$.next(null);
       this.liveLocal$.next();
     });
   }
@@ -183,6 +201,8 @@ export class SongService {
 
   snapshot(): LiveServiceSnapshot {
     return {
+      projectionOptions: this.projectionOptions$.value,
+      projectionSelection: this.projectionSelection$.value,
       setlist: this.broadcastSetlistSubject.value,
       current: this.currentState(),
       nextOverride: this.nextOverride,
@@ -195,6 +215,8 @@ export class SongService {
   }
 
   ingestLive(value: LiveServiceSnapshot | null): void {
+    this.projectionOptions$.next(projectionOptions(value?.projectionOptions));
+    this.projectionSelection$.next(value ? activeProjectionSelection(value) : null);
     const setlist = value?.setlist
       ? this.normalize(value.setlist)
       : this.emptySetlist();
@@ -218,7 +240,7 @@ export class SongService {
     this.messageService.setCurrentSongStateFromRemote(
       value?.current ?? {
         song: null,
-        currentKey: '?',
+        currentKey: '',
         tempo: 0,
         isPlaying: false,
         isPrayer: false,
@@ -460,6 +482,8 @@ export class SongService {
       // Switch to ad-hoc mode, retaining the current key.
       this.messageService.updateCurrentSong({
         song: null,
+        playbackId: null,
+        projection: null,
         currentSection: '',
         isPlaying: false,
         isPrayer: false,
@@ -552,6 +576,7 @@ export class SongService {
       key: string;
       notes?: string;
       structure?: string[];
+      catalogueSong?: Song;
     },
   ): void {
     const setlist = this.setlistsSubject.value[setlistId];
@@ -561,6 +586,7 @@ export class SongService {
     }
 
     const song: SetlistSong = {
+      ...structuredClone(input.catalogueSong ?? {}),
       id: Date.now() + Math.floor(Math.random() * 1000),
       entryId: this.generateId('song'),
       title: input.title.trim(),
@@ -590,6 +616,7 @@ export class SongService {
     patch: Partial<
       Pick<
         SetlistSong,
+        | 'lyrics'
         | 'title'
         | 'plannedKey'
         | 'liveKey'
@@ -723,12 +750,22 @@ export class SongService {
       ? entries.findIndex((item) => item.entryId === this.nextOverride)
       : entries.findIndex((item) => item.entryId === entryId) + 1;
     const accompaniment = prayer
-      ? (entries.slice(Math.max(0, accompanimentStart)).find((item) => item.kind !== 'prayer') ?? null)
+      ? (entries
+          .slice(Math.max(0, accompanimentStart))
+          .find((item) => item.kind !== 'prayer') ?? null)
       : found.song;
     const key = accompaniment?.liveKey ?? this.currentState().currentKey;
     this.messageService.updateCurrentSong(
       {
         song: accompaniment,
+        playbackId:
+          changedEntry || !this.currentState().playbackId
+            ? this.generateId('playback')
+            : this.currentState().playbackId,
+        projection:
+          changedEntry || prayer
+            ? null
+            : (this.currentState().projection ?? null),
         currentKey: key,
         currentSection: found.section.name,
         isPlaying: true,
@@ -745,6 +782,8 @@ export class SongService {
       RecipientRole.SONG_LEADER,
       false,
     );
+    if (accompaniment)
+      this.songStarted$.next({ ...accompaniment, keys: [key] });
     if (prayer)
       this.announce(
         accompaniment
@@ -969,7 +1008,9 @@ export class SongService {
 
     this.messageService.updateCurrentSong({
       song: null,
-      currentKey: '?',
+      playbackId: null,
+      projection: null,
+      currentKey: '',
       currentSection: '',
       isPlaying: false,
       isPrayer: false,
@@ -990,6 +1031,36 @@ export class SongService {
       sender,
       recipients,
     });
+  }
+
+  broadcastCatalogueSong(song: Song, key: string): void {
+    if (this.broadcastSetlistIdSubject.value) this.leaveSetlist();
+    this.ended$.next(false);
+    this.endingAt$.next(null);
+    this.activeEntryId = null;
+    this.appliedSteps = [];
+    this.nextOverride = null;
+    this.messageService.updateCurrentSong(
+      {
+        song: structuredClone({ ...song, keys: [key] }),
+        playbackId: this.generateId('playback'),
+        projection: null,
+        currentKey: key,
+        tempo: 0,
+        currentSection: '',
+        isPlaying: true,
+        isPrayer: false,
+        activeStepId: null,
+        stepInstruction: '',
+      },
+      RecipientRole.SONG_LEADER,
+      false,
+    );
+    this.announce(`${song.title} · KEY ${key}`, RecipientRole.SONG_LEADER, [
+      RecipientRole.MUSICIAN,
+      RecipientRole.PROJECTION_TEAM,
+    ]);
+    this.songStarted$.next({ ...song, keys: [key] });
   }
 
   leaveSetlist(): void {
@@ -1044,10 +1115,190 @@ export class SongService {
     this.announce('Prayer finished');
   }
 
-  activateStep(stepId: string): void {
+  setProjectionLyrics(playbackId: string, lyrics: string): boolean {
+    const state = this.currentState();
+    if (!state.song || state.playbackId !== playbackId || lyrics.length > 50000)
+      return false;
+    const blocks = parseLyrics(lyrics);
+    const steps = state.song.steps?.length
+      ? state.song.steps
+      : blocks.map((b) => ({
+          id: `lyrics_${b.id}`,
+          label: b.label,
+          instruction: '',
+          keyAction: 'keep' as const,
+        }));
+    const patch = { lyrics, steps, structure: steps.map((s) => s.label) };
     const current = this.currentBroadcastEntry();
-    if (!current || this.currentState().isPrayer) return;
-    const step = current.song.steps?.find((item) => item.id === stepId);
+    if (current) {
+      this.updateSong(
+        this.broadcastSetlistIdSubject.value!,
+        current.song.entryId,
+        patch,
+      );
+      const live = structuredClone(this.broadcastSetlistSubject.value);
+      for (const section of live.sections)
+        for (const song of section.songs)
+          if (song.entryId === current.song.entryId) Object.assign(song, patch);
+      this.broadcastSetlistSubject.next(this.normalize(live));
+    }
+    // Editing text blanks output; it does not replay musical actions.
+    this.messageService.updateCurrentSong(
+      {
+        song: { ...state.song, ...patch },
+        playbackId: this.generateId('playback'),
+        projection: null,
+        activeStepId: null,
+      },
+      RecipientRole.PROJECTION_TEAM,
+      false,
+    );
+    return true;
+  }
+
+  requestProjection(stepId: string): void {
+    const step = this.currentState().song?.steps?.find((s) => s.id === stepId);
+    if (!step) return;
+    this.announce(
+      `PROJECTION · ${/^chorus/i.test(step.label) ? 'Chorus again' : 'Go to ' + step.label}`,
+      RecipientRole.SONG_LEADER,
+      [RecipientRole.PROJECTION_TEAM],
+    );
+  }
+
+  stopSong(): void {
+    if (this.broadcastSetlistIdSubject.value) this.leaveSetlist();
+    this.endingAt$.next(null);
+    this.appliedSteps = [];
+    this.messageService.updateCurrentSong(
+      {
+        song: null,
+        currentKey: '',
+        currentSection: '',
+        playbackId: null,
+        projection: null,
+        activeStepId: null,
+        stepInstruction: '',
+        isPrayer: false,
+        isPlaying: false,
+      },
+      RecipientRole.SONG_LEADER,
+      false,
+    );
+    this.announce('Song broadcast stopped', RecipientRole.SONG_LEADER, [
+      RecipientRole.MUSICIAN,
+      RecipientRole.PROJECTION_TEAM,
+    ]);
+  }
+
+  projectSlide(playbackId: string, slideId: string): boolean {
+    const state = this.currentState();
+    if (
+      !playbackId ||
+      state.playbackId !== playbackId ||
+      !state.song ||
+      state.isPrayer
+    )
+      return false;
+    const slide = projectionSlides(
+      state.song,
+      this.projectionOptions$.value.layout,
+    ).find((s) => s.id === slideId);
+    if (!slide) return false;
+    const prior = state.projection;
+    // Moving within a long verse must not rerun its musical commands.
+    const enterBlock =
+      !prior ||
+      prior.blockId !== slide.blockId ||
+      prior.id === slide.id ||
+      prior.id.split('_')[0] !== slide.id.split('_')[0];
+    const whole = state.song.steps?.find((s) =>
+      /^(whole|entire) song$/i.test(s.label.trim()),
+    );
+    if (!prior && whole && !this.appliedSteps.includes(`whole:${whole.id}`)) {
+      this.activateStep(whole.id, RecipientRole.PROJECTION_TEAM, false);
+      this.appliedSteps.push(`whole:${whole.id}`);
+    }
+    if (enterBlock && slide.stepId)
+      this.activateStep(slide.stepId, RecipientRole.PROJECTION_TEAM, false);
+    const after = this.currentState();
+    this.messageService.updateCurrentSong(
+      {
+        projection: { ...slide, blank: false },
+        activeStepId: slide.stepId,
+        stepInstruction:
+          (slide.stepId ? after.stepInstruction : '') ||
+          whole?.instruction ||
+          '',
+      },
+      RecipientRole.PROJECTION_TEAM,
+      false,
+    );
+    if (enterBlock) {
+      const final = this.currentState();
+      this.announce(
+        `${slide.label}${final.currentKey ? ' · KEY ' + final.currentKey : ''}${final.stepInstruction ? ' · ' + final.stepInstruction : ''}`,
+        RecipientRole.PROJECTION_TEAM,
+        [RecipientRole.MUSICIAN, RecipientRole.SONG_LEADER],
+      );
+    }
+    return true;
+  }
+
+  setProjectionOptions(options: ProjectionOptions): boolean {
+    const next = projectionOptions(options);
+    const priorOptions = this.projectionOptions$.value;
+    const state = this.currentState();
+    const prior = state.projection;
+    this.projectionOptions$.next(next);
+    if (prior && state.song && next.layout !== priorOptions.layout) {
+      const stanzaId = prior.stanzaId || prior.id.replace(/_[^_]+$/, '');
+      const offset =
+        priorOptions.layout === 'subtitles'
+          ? prior.wordOffset || 0
+          : prior.resumeOffset || 0;
+      const pages = projectionSlides(state.song, next.layout).filter(
+        (p) => p.stanzaId === stanzaId,
+      );
+      const page =
+        next.layout === 'full'
+          ? pages[0]
+          : [...pages].reverse().find((p) => (p.wordOffset || 0) <= offset) ||
+            pages[0];
+      this.messageService.updateCurrentSong(
+        {
+          projection: page
+            ? { ...page, blank: prior.blank, resumeOffset: offset }
+            : null,
+        },
+        RecipientRole.PROJECTION_TEAM,
+        false,
+      );
+    }
+    this.liveLocal$.next();
+    return true;
+  }
+
+  blankProjection(playbackId: string, blank: boolean): boolean {
+    const state = this.currentState();
+    if (state.playbackId !== playbackId || !state.projection) return false;
+    this.messageService.updateCurrentSong(
+      { projection: { ...state.projection, blank } },
+      RecipientRole.PROJECTION_TEAM,
+      false,
+    );
+    return true;
+  }
+
+  activateStep(
+    stepId: string,
+    sender = RecipientRole.SONG_LEADER,
+    notify = true,
+  ): void {
+    const current = this.currentBroadcastEntry();
+    const song = current?.song ?? this.currentState().song;
+    if (!song || this.currentState().isPrayer) return;
+    const step = song.steps?.find((item) => item.id === stepId);
     if (!step) return;
     let key = this.currentState().currentKey;
     if (step.keyAction === 'set' && step.key) key = step.key;
@@ -1059,25 +1310,30 @@ export class SongService {
           this.appliedSteps.push(step.id);
       }
     }
-    this.updateSong(
-      this.broadcastSetlistIdSubject.value!,
-      current.song.entryId,
-      { liveKey: key },
-    );
-    this.patchLiveSong(current.song.entryId, key);
+    if (current) {
+      this.updateSong(
+        this.broadcastSetlistIdSubject.value!,
+        current.song.entryId,
+        { liveKey: key },
+      );
+      this.patchLiveSong(current.song.entryId, key);
+    }
     this.messageService.updateCurrentSong(
       {
-        song: { ...current.song, liveKey: key, keys: [key] } as SetlistSong,
+        song: { ...song, liveKey: key, keys: [key] } as SetlistSong,
         currentKey: key,
         activeStepId: step.id,
         stepInstruction: step.instruction,
       },
-      RecipientRole.SONG_LEADER,
+      sender,
       false,
     );
-    this.announce(
-      `${step.label} · KEY ${key}${step.instruction ? ' · ' + step.instruction : ''}`,
-    );
+    if (notify)
+      this.announce(
+        `${step.label}${key ? ' · KEY ' + key : ''}${step.instruction ? ' · ' + step.instruction : ''}`,
+        sender,
+        [RecipientRole.MUSICIAN, RecipientRole.SONG_LEADER],
+      );
   }
 
   saveTemplate(name: string, setlistId: string): void {

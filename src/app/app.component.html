@@ -1,4 +1,9 @@
-<div class="connection-strip" role="status" aria-live="polite">
+<div
+  *ngIf="!isProjectionOutput && !display.presentingHere()"
+  class="connection-strip"
+  role="status"
+  aria-live="polite"
+>
   <span> {{ realtime.mode() }} · Room: {{ realtime.room() }} </span>
 
   <ng-container *ngIf="realtime.error(); else connectionStatus">
@@ -29,14 +34,18 @@
   >
     Retry save
   </button>
-  <button type="button" (click)="awake.enable()">{{ awake.status() }}</button>
   <button type="button" (click)="awake.enterStandby()">Standby</button>
 </div>
 
 <router-outlet></router-outlet>
 
 <div
-  *ngIf="awake.standby() && !inbox.active()"
+  *ngIf="
+    !isProjectionOutput &&
+    !display.presentingHere() &&
+    awake.standby() &&
+    !inbox.active()
+  "
   class="standby-screen"
   (click)="awake.standby.set(false)"
 >
@@ -47,7 +56,11 @@
 </div>
 <ng-container *ngIf="inbox.active() as alert">
   <div
-    *ngIf="inbox.role() !== 'MUSICIAN'"
+    *ngIf="
+      !isProjectionOutput &&
+      !display.presentingHere() &&
+      inbox.role() !== 'MUSICIAN'
+    "
     class="service-alert"
     [class.alternate]="inbox.pulse() % 2 === 0"
     [class.urgent]="inbox.urgency() > 1"

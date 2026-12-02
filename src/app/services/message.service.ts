@@ -1,3 +1,4 @@
+import type { ProjectionFrame } from '../projection/projection-model';
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, Observable, Subject } from 'rxjs';
 
@@ -49,6 +50,11 @@ export interface SongStep {
 }
 
 export interface Song {
+  catalogueId?: number;
+  bookId?: number;
+  songNo?: number;
+  bookTitle?: string;
+  lyrics?: string;
   id: number;
   title: string;
   keys: string[];
@@ -63,6 +69,8 @@ export interface Song {
 }
 
 export interface CurrentSongState {
+  playbackId?: string | null;
+  projection?: ProjectionFrame | null;
   song: Song | null;
   currentKey: string;
 
@@ -91,7 +99,7 @@ export class MessageService {
 
   private readonly currentSongSubject = new BehaviorSubject<CurrentSongState>({
     song: null,
-    currentKey: '?',
+    currentKey: '',
     tempo: 0,
     isPlaying: false,
   });

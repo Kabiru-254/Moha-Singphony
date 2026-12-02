@@ -8,6 +8,12 @@
           ".read": true,
           ".write": true
         }
+      },
+      "catalogues": {
+        "$room": {
+          ".read": true,
+          ".write": true
+        }
       }
     }
   }

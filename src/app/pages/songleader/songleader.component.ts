@@ -1,3 +1,6 @@
+import { CatalogueService } from '../../catalogue/catalogue.service';
+import { SongPickerService } from '../../catalogue/song-picker.service';
+import { LeaderProfileComponent } from '../../catalogue/leader-profile.component';
 import { InvitationStatusComponent } from '../../shared/invitation-status/invitation-status.component';
 import { CueInboxService } from '../../services/cue-inbox.service';
 import { CommonModule } from '@angular/common';
@@ -32,6 +35,7 @@ import { ProjectionShareComponent } from '../../shared/projection-share/projecti
   standalone: true,
   imports: [
     CommonModule,
+    LeaderProfileComponent,
     InvitationStatusComponent,
     FormsModule,
     RouterLink,
@@ -42,6 +46,20 @@ import { ProjectionShareComponent } from '../../shared/projection-share/projecti
 })
 export class SongleaderComponent implements OnInit, OnDestroy {
   readonly keys = [...MUSICAL_KEYS];
+  catalogueNotice = '';
+  async chooseCatalogueSong(): Promise<void> {
+    await this.picker.open('live', async (selected) => {
+      if (!this.realtime.canSend)
+        throw new Error('Connection lost. Reconnect and try broadcasting again.');
+      await this.catalogue.rememberFirstKey(
+        selected.song.catalogueId!, selected.key, selected.leaderId,
+      );
+      if (!this.realtime.canSend || this.catalogue.selectedLeader() !== selected.leaderId)
+        throw new Error('Connection or selected leader changed. Please select the key again.');
+      this.songs.broadcastCatalogueSong(selected.song, selected.key);
+      this.catalogueNotice = '';
+    });
+  }
 
   readonly recipients = [
     { value: RecipientRole.PASTOR, label: 'Pastor' },
@@ -121,6 +139,8 @@ export class SongleaderComponent implements OnInit, OnDestroy {
   private countdownTimer?: ReturnType<typeof setInterval>;
 
   constructor(
+    public catalogue: CatalogueService,
+    private picker: SongPickerService,
     private messages: MessageService,
     public inbox: CueInboxService,
     public songs: SongService,
@@ -257,8 +277,16 @@ export class SongleaderComponent implements OnInit, OnDestroy {
     this.songs.leaveSetlist();
   }
 
+  stopSong(): void {
+    if (this.realtime.canSend) this.songs.stopSong();
+  }
+  get projectionSteps() {
+    return (this.state?.song?.steps ?? []).filter(
+      (s) => !/^(whole|entire) song$/i.test(s.label.trim()),
+    );
+  }
   step(id: string): void {
-    if (this.realtime.canSend) this.songs.activateStep(id);
+    if (this.realtime.canSend) this.songs.requestProjection(id);
   }
   resume(): void {
     if (this.realtime.canSend) this.songs.resumeSetlist();

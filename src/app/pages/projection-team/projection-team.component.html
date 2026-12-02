@@ -1,91 +1,377 @@
-<section
-  class="projection-setlists"
-  *ngIf="vm$ | async as vm"
->
-  <header class="page-heading">
-    <div>
-      <p class="eyebrow">Projection preparation</p>
-      <h1>Follow the service</h1>
+<section class="projection-desk" *ngIf="vm$ | async as vm">
+  <header class="desk-heading">
+    <div class="projection-title">
+      <small>PROJECTION DESK</small>
+      <h1>{{ vm.current.song?.title || "Ready for the next song" }}</h1>
     </div>
 
-    <span class="status" [class.live]="!!vm.live">
-      {{ vm.live ? 'Live broadcast' : 'Preparation' }}
-    </span>
-  </header>
+    <div class="projection-actions">
+      <button
+        type="button"
+        class="primary find-project"
+        [disabled]="busy || !realtime.canSend || vm.current.isPrayer"
+        (click)="projectCatalogueSong()"
+      >
+        <span class="material-icons" aria-hidden="true">search</span>
+        Find &amp; project
+      </button>
 
-  <!-- Live state always takes priority. -->
-  <article class="setlist-card live-card" *ngIf="vm.live as live">
-    <header class="card-heading">
+      <div class="projection-secondary">
+        <button
+          *ngIf="vm.independent"
+          type="button"
+          [disabled]="busy"
+          (click)="followLeader()"
+        >
+          Follow song leader
+        </button>
+
+        <details class="projection-more">
+          <summary>More</summary>
+
+          <div>
+            <button
+              type="button"
+              [disabled]="busy"
+              (click)="picker.open('manage')"
+            >
+              Manage catalogue
+            </button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </header>
+  <div
+    #presenter
+    class="local-presentation"
+    [class.active]="display.presentingHere()"
+  >
+    <app-lyric-canvas
+      [text]="vm.text"
+      [options]="vm.options"
+    ></app-lyric-canvas>
+  </div>
+  <p *ngIf="vm.independent" class="setup-note">Projecting a catalogue song · the leader’s key and setlist are unchanged. The next leader song resumes following automatically.</p>
+  <details class="output-settings">
+  <summary>Display settings</summary>
+
+  <button type="button" (click)="display.check()">
+    Detect connected displays
+  </button>
+    <div class="output-options">
+      <label
+        >Layout<select
+          [ngModel]="vm.options.layout"
+          (ngModelChange)="setLayout($event)"
+          [disabled]="busy || !realtime.canSend"
+        >
+          <option value="full">Full lyrics</option>
+          <option value="subtitles">Subtitles</option>
+        </select></label
+      >
+      <label
+        >Background<select
+          [ngModel]="vm.options.background"
+          (ngModelChange)="setBackground($event)"
+          [disabled]="busy || !realtime.canSend"
+        >
+          <option value="dark">Black · white lyrics</option>
+          <option value="light">White · black lyrics</option>
+          <option value="green">Green · HDMI key</option>
+          <option value="blue">Blue · HDMI key</option>
+          <option value="transparent">Transparent · software mixer</option>
+        </select></label
+      >
+      <button (click)="fullscreenHere()">Fullscreen lyrics here</button>
+    </div>
+    <div class="output-options" *ngIf="display.screens().length > 1">
+      <label class="display-choice"
+        >Output display<select [(ngModel)]="display.selectedIndex">
+          <option [ngValue]="-1">Choose display</option>
+          <option
+            *ngFor="let screen of display.screens(); let i = index"
+            [ngValue]="i"
+            [disabled]="display.isControllerScreen(screen)"
+          >
+            {{ display.label(screen, i) }}
+          </option>
+        </select></label
+      >
+      <button
+        (click)="display.openExternal(true)"
+        [disabled]="display.selectedIndex < 0"
+      >
+        Identify output
+      </button>
+      <button
+        class="primary"
+        (click)="display.openExternal()"
+        [disabled]="display.selectedIndex < 0"
+      >
+        Start external output
+      </button>
+    </div>
+    <p class="setup-note" *ngIf="display.notice()" role="status">
+      {{ display.notice() }}
+    </p>
+    <div class="output-options" *ngIf="display.hasWindow">
+      <button (click)="display.fullscreenOutput()">
+        Make output fullscreen
+      </button>
+      <button
+        *ngIf="display.receipt()?.identifying"
+        (click)="display.identifyOff()"
+      >
+        Finish test · show lyrics
+      </button>
+    </div>
+    <details>
+      <summary>Output URL &amp; manual setup</summary>
+      <div class="output-options">
+        <input
+          aria-label="Lyrics output URL"
+          readonly
+          [value]="display.url()"
+          (focus)="$any($event.target).select()"
+        />
+        <button (click)="display.copyUrl()">Copy output URL</button
+        ><button (click)="display.openManual()">Open lyrics window</button
+        ><button (click)="display.check()">Check displays again</button>
+      </div>
+      <p class="setup-note">
+        Use Extend to keep controls on this laptop. Windows: Win + P → Extend.
+        Linux/macOS: Display settings → Extend. Manual output may need placement
+        and double-click to enter fullscreen. In Duplicate mode, fullscreen
+        lyrics appear on both screens; use the keyboard to advance. Escape
+        exposes the controller on both screens.
+      </p>
+      <p class="setup-note">
+        Add the URL as a Web Page source in Wirecast or Browser Source in OBS.
+        Set the source to 1920 × 1080. HDMI transparency requires keying at the
+        mixer.
+      </p>
+    </details>
+  </details>
+  <p class="projection-error" *ngIf="projectionError" role="alert">
+    {{ projectionError }}
+  </p>
+  <div class="lyrics-edit" *ngIf="editingLyrics">
+    <label
+      >Song lyrics<textarea
+        rows="10"
+        maxlength="50000"
+        [(ngModel)]="lyricDraft"
+        placeholder="Verse 1&#10;First verse…&#10;&#10;Chorus&#10;Chorus…"
+      ></textarea>
+    </label>
+    <p>
+      Separate sections with a blank line and label the chorus. Saving blanks
+      the output. Setlist arrangements retain these lyrics; catalogue text stays
+      unchanged.
+    </p>
+    <button
+      class="primary"
+      (click)="saveLyrics()"
+      [disabled]="busy || !realtime.canSend"
+    >
+      Save lyrics</button
+    ><button (click)="editingLyrics = false" [disabled]="busy">Cancel</button>
+  </div>
+  <button
+    class="edit-lyrics-button"
+    *ngIf="vm.current.song"
+    (click)="editLyrics()"
+    [disabled]="busy || !realtime.canSend || !vm.current.playbackId"
+  >
+    Edit song lyrics
+  </button>
+  <div class="desk-grid">
+    <section class="preview-column">
+      <div class="preview-heading">
+        <strong>Musify output</strong
+        ><span>{{ busy ? "Sending…" : display.status(vm.fingerprint) }}</span>
+      </div>
+      <div
+        class="output-preview"
+        [class.checkerboard]="vm.options.background === 'transparent'"
+      >
+        <app-lyric-canvas
+          [text]="vm.text"
+          [options]="vm.options"
+          [identifyRoom]="
+            display.receipt()?.identifying && display.hasWindow
+              ? realtime.room()
+              : ''
+          "
+        ></app-lyric-canvas>
+      </div>
+      <p class="setup-note" aria-live="polite">
+        {{
+          !vm.current.song
+            ? "No song selected"
+            : vm.current.isPrayer
+              ? "Prayer · lyrics hidden"
+              : !vm.slides.length
+                ? "No lyrics available"
+                : vm.current.projection?.blank
+                  ? "Lyrics hidden · position retained"
+                  : !vm.current.projection
+                    ? "Ready · press Start lyrics"
+                    : vm.current.projection.label +
+                      (vm.current.projection.parts > 1
+                        ? " · page " +
+                          vm.current.projection.part +
+                          "/" +
+                          vm.current.projection.parts
+                        : "")
+        }}
+      </p>
+      <div class="transport">
+        <button
+          (click)="move(-1)"
+          [disabled]="
+            !realtime.canSend ||
+            vm.current.isPrayer ||
+            index(vm.slides) <= 0
+          "
+          aria-label="Previous slide"
+        >
+          ← Previous</button
+        ><span>{{
+          index(vm.slides) >= 0
+            ? index(vm.slides) + 1 + " / " + vm.slides.length
+            : "Not projecting"
+        }}</span
+        ><button
+          class="primary"
+          (click)="move(1)"
+          [disabled]="
+            !realtime.canSend ||
+            vm.current.isPrayer ||
+            !vm.current.playbackId ||
+            index(vm.slides) >= vm.slides.length - 1
+          "
+        >
+          {{ index(vm.slides) < 0 ? "Start lyrics" : "Next →" }}
+        </button>
+      </div>
+      <button
+        class="blank-button"
+        (click)="blank()"
+        [disabled]="!realtime.canSend || !vm.current.projection"
+      >
+        {{ vm.current.projection?.blank ? "Show lyrics" : "Hide lyrics" }}
+      </button>
+      <p class="setup-note">
+        ← / → or Page Up / Down: previous / next. Space: next. B: hide/show.
+        Shortcuts pause while typing. Chorus follows each
+        verse; only entering or repeating a stanza sends musical instructions.
+      </p>
+    </section>
+    <section class="slide-list" aria-label="Projection slides">
+      <p *ngIf="!vm.slides.length">
+        {{
+          vm.current.song
+            ? "This song has no lyrics. Use Edit song lyrics to add them."
+            : "Choose Find & project, or wait for the song leader’s selection."
+        }}
+      </p>
+      <button
+        *ngFor="let slide of vm.slides; let i = index"
+        class="slide-card"
+        [class.on-air]="vm.current.projection?.id === slide.id"
+        [disabled]="
+          !realtime.canSend ||
+          vm.current.isPrayer ||
+          !vm.current.playbackId
+        "
+        (click)="show(slide)"
+        [attr.aria-current]="
+          vm.current.projection?.id === slide.id ? 'step' : null
+        "
+      >
+        <span>{{ i + 1 }}</span>
+        <div>
+          <strong
+            >{{ slide.label
+            }}<small *ngIf="slide.parts > 1">
+              · {{ slide.part }}/{{ slide.parts }}</small
+            ></strong
+          >
+          <p>{{ slide.text }}</p>
+          <small class="musical-action" *ngIf="instruction(slide)">{{
+            instruction(slide)
+          }}</small>
+        </div>
+        <b *ngIf="vm.current.projection?.id === slide.id">{{
+          vm.current.projection?.blank ? "HELD" : "LIVE"
+        }}</b>
+      </button>
+    </section>
+  </div>
+</section>
+<details class="preparation-files">
+  <summary>Setlists &amp; preparation</summary>
+  <section class="projection-setlists" *ngIf="vm$ | async as vm">
+    <header class="page-heading">
       <div>
-        <p class="eyebrow">Currently broadcasting</p>
-        <h2>{{ live.name }}</h2>
-        <p class="date">{{ live.date | date:'fullDate' }}</p>
+        <p class="eyebrow">Projection preparation</p>
+        <h1>Follow the service</h1>
       </div>
 
-      <span class="live-indicator">Live</span>
+      <span class="status" [class.live]="!!vm.live || !!vm.current.song">
+        {{ vm.live || vm.current.song ? "Live broadcast" : "Preparation" }}
+      </span>
     </header>
 
-    <p class="helper">
-      Current and next songs follow the song leader automatically.
-    </p>
-
-    <ng-container
-      *ngTemplateOutlet="
-        songList;
-        context: {
-          $implicit: live,
-          currentId: vm.currentId,
-          nextId: vm.nextId
-        }
-      "
-    ></ng-container>
-  </article>
-
-  <!-- Before broadcasting, show the shared preview prominently. -->
-  <ng-container *ngIf="!vm.live">
-    <article
-      class="setlist-card"
-      *ngIf="vm.preview as preview; else waiting"
-    >
+    <button type="button" (click)="picker.open('browse')">
+      Search song catalogue &amp; lyrics
+    </button>
+    <!-- Live state always takes priority. -->
+    <article class="setlist-card live-card" *ngIf="vm.live as live">
       <header class="card-heading">
         <div>
-          <p class="eyebrow">Shared for preparation</p>
-          <h2>{{ preview.setlist.name }}</h2>
-          <p class="date">
-            {{ preview.setlist.date | date:'fullDate' }}
-          </p>
+          <p class="eyebrow">Currently broadcasting</p>
+          <h2>{{ live.name }}</h2>
+          <p class="date">{{ live.date | date: "fullDate" }}</p>
         </div>
+
+        <span class="live-indicator">Live</span>
       </header>
 
       <p class="helper">
-        Shared {{ preview.sharedAt | date:'medium' }}.
-        This is a preparation copy; it is not broadcasting.
+        Current and next songs follow the song leader automatically.
       </p>
 
       <ng-container
         *ngTemplateOutlet="
           songList;
           context: {
-            $implicit: preview.setlist,
-            currentId: null,
-            nextId: null
+            $implicit: live,
+            currentId: vm.currentId,
+            nextId: vm.nextId,
           }
         "
       ></ng-container>
     </article>
-  </ng-container>
 
-  <!-- A preview remains accessible during a live broadcast. -->
-  <ng-container *ngIf="vm.live">
-    <details class="preview-details" *ngIf="vm.preview as preview">
-      <summary>
-        Preparation copy: {{ preview.setlist.name }}
-      </summary>
+    <!-- Before broadcasting, show the shared preview prominently. -->
+    <ng-container *ngIf="!vm.live">
+      <article class="setlist-card" *ngIf="vm.preview as preview; else waiting">
+        <header class="card-heading">
+          <div>
+            <p class="eyebrow">Shared for preparation</p>
+            <h2>{{ preview.setlist.name }}</h2>
+            <p class="date">
+              {{ preview.setlist.date | date: "fullDate" }}
+            </p>
+          </div>
+        </header>
 
-      <div class="preview-content">
         <p class="helper">
-          Shared {{ preview.sharedAt | date:'medium' }}.
-          This copy may differ from the live broadcast above.
+          Shared {{ preview.sharedAt | date: "medium" }}. This is a preparation
+          copy; it is not broadcasting.
         </p>
 
         <ng-container
@@ -94,92 +380,105 @@
             context: {
               $implicit: preview.setlist,
               currentId: null,
-              nextId: null
+              nextId: null,
             }
           "
         ></ng-container>
-      </div>
-    </details>
-  </ng-container>
+      </article>
+    </ng-container>
 
-  <ng-template #waiting>
-    <article class="empty-state">
-      <span class="material-icons" aria-hidden="true">
-        slideshow
-      </span>
+    <!-- A preview remains accessible during a live broadcast. -->
+    <ng-container *ngIf="vm.live">
+      <details class="preview-details" *ngIf="vm.preview as preview">
+        <summary>Preparation copy: {{ preview.setlist.name }}</summary>
 
-      <h2>Waiting for a setlist</h2>
+        <div class="preview-content">
+          <p class="helper">
+            Shared {{ preview.sharedAt | date: "medium" }}. This copy may differ
+            from the live broadcast above.
+          </p>
 
-      <p>
-        A preparation copy will appear when the song leader shares one.
-        A live setlist appears automatically when broadcasting begins.
-      </p>
-    </article>
-  </ng-template>
+          <ng-container
+            *ngTemplateOutlet="
+              songList;
+              context: {
+                $implicit: preview.setlist,
+                currentId: null,
+                nextId: null,
+              }
+            "
+          ></ng-container>
+        </div>
+      </details>
+    </ng-container>
 
-  <ng-template
-    #songList
-    let-setlist
-    let-currentId="currentId"
-    let-nextId="nextId"
-  >
-    <section
-      class="song-section"
-      *ngFor="let section of setlist.sections"
+    <ng-template #waiting>
+      <article class="empty-state" *ngIf="!vm.current.song">
+        <span class="material-icons" aria-hidden="true"> slideshow </span>
+
+        <h2>Waiting for a setlist</h2>
+
+        <p>
+          A preparation copy will appear when the song leader shares one. A live
+          setlist appears automatically when broadcasting begins.
+        </p>
+      </article>
+    </ng-template>
+
+    <ng-template
+      #songList
+      let-setlist
+      let-currentId="currentId"
+      let-nextId="nextId"
     >
-      <h3>{{ section.name }}</h3>
+      <section class="song-section" *ngFor="let section of setlist.sections">
+        <h3>{{ section.name }}</h3>
 
-      <ol class="song-list">
-        <li
-          *ngFor="let song of section.songs"
-          [class.current-song]="song.entryId === currentId"
-          [class.next-song]="
-            song.entryId === nextId &&
-            song.entryId !== currentId
-          "
-          [attr.aria-current]="
-            song.entryId === currentId ? 'step' : null
-          "
-        >
-          <div class="song-heading">
-            <strong>{{ song.title }}</strong>
+        <ol class="song-list">
+          <li
+            *ngFor="let song of section.songs"
+            [class.current-song]="song.entryId === currentId"
+            [class.next-song]="
+              song.entryId === nextId && song.entryId !== currentId
+            "
+            [attr.aria-current]="song.entryId === currentId ? 'step' : null"
+          >
+            <div class="song-heading">
+              <strong>{{ song.title }}</strong>
 
-            <span
-              class="song-badge current-badge"
-              *ngIf="song.entryId === currentId"
-            >
-              Current song
-            </span>
+              <span
+                class="song-badge current-badge"
+                *ngIf="song.entryId === currentId"
+              >
+                Current song
+              </span>
 
-            <span
-              class="song-badge next-badge"
-              *ngIf="
-                song.entryId === nextId &&
-                song.entryId !== currentId
-              "
-            >
-              Up next
-            </span>
-          </div>
+              <span
+                class="song-badge next-badge"
+                *ngIf="song.entryId === nextId && song.entryId !== currentId"
+              >
+                Up next
+              </span>
+            </div>
 
-          <p class="song-notes" *ngIf="song.notes">
-            {{ song.notes }}
-          </p>
+            <p class="song-notes" *ngIf="song.notes">
+              {{ song.notes }}
+            </p>
 
-          <p class="song-structure" *ngIf="song.structure.length">
-            <span>Structure:</span>
-            {{ song.structure.join(' → ') }}
-          </p>
-        </li>
-      </ol>
+            <p class="song-structure" *ngIf="song.structure.length">
+              <span>Structure:</span>
+              {{ song.structure.join(" → ") }}
+            </p>
+          </li>
+        </ol>
 
-      <p class="helper" *ngIf="!section.songs.length">
-        No songs in this section yet.
-      </p>
-    </section>
-  </ng-template>
-</section>
-
+        <p class="helper" *ngIf="!section.songs.length">
+          No songs in this section yet.
+        </p>
+      </section>
+    </ng-template>
+  </section>
+</details>
 <app-team-console
   title="Projection team"
   subtitle="Coordinate with the song leader, deacon and sound team."

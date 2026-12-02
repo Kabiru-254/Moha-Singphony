@@ -1,3 +1,6 @@
+import { CatalogueService } from '../../catalogue/catalogue.service';
+import { SongPickerService } from '../../catalogue/song-picker.service';
+import { LeaderProfileComponent } from '../../catalogue/leader-profile.component';
 import { ConfirmationService } from '../../shared/confirmation/confirmation.service';
 import { A11yModule } from '@angular/cdk/a11y';
 import { SongStep } from '../../services/message.service';
@@ -29,7 +32,13 @@ interface SongForm {
 @Component({
   selector: 'app-songlist-creation',
   standalone: true,
-  imports: [CommonModule, A11yModule, FormsModule, RouterLink],
+  imports: [
+    CommonModule,
+    A11yModule,
+    FormsModule,
+    RouterLink,
+    LeaderProfileComponent,
+  ],
   templateUrl: './songlist-creation.component.html',
   styleUrl: './songlist-creation.component.css',
 })
@@ -57,6 +66,8 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
   private readonly subscriptions = new Subscription();
 
   constructor(
+    public catalogue: CatalogueService,
+    private picker: SongPickerService,
     private confirmation: ConfirmationService,
     public songs: SongService,
     public realtime: RealtimeSyncService,
@@ -103,6 +114,41 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       .setlist.songs.some((song) => song.entryId === this.editingEntry);
   }
 
+  async addCatalogueSong(section: SetlistSection): Promise<void> {
+    if (!this.active || !this.realtime.canSend) return;
+    const id = this.active.id;
+    const selected = await this.picker.open('setlist');
+    if (!selected || !this.realtime.canSend || this.active?.id !== id) return;
+    if (!this.active.sections.some((s) => s.id === section.id)) return;
+    this.songs.addSong(id, section.id, {
+      title: selected.song.title,
+      key: selected.key,
+      notes: selected.song.notes,
+      structure: selected.song.structure,
+      catalogueSong: selected.song,
+    });
+    this.notice =
+      'Song added. Its key and arrangement can be edited for this setlist.';
+  }
+
+  editorOpen = false;
+  openEditor(): void {
+    this.editorOpen = true;
+    requestAnimationFrame(() => {
+      document
+        .querySelector('.setlists-page main')
+        ?.scrollIntoView({ block: 'start' });
+    });
+  }
+  backToLists(): void {
+    this.editorOpen = false;
+    window.scrollTo({ top: 0 });
+  }
+  async share(): Promise<void> {
+    if (!this.active || !this.realtime.canSend || !this.saveDetails()) return;
+    if (this.songs.shareSetlistWithProjection(this.active.id))
+      await this.confirmSave('Shared with projection for preparation.');
+  }
   createSetlist(): void {
     if (!this.realtime.canSend || !this.newTitle.trim()) {
       return;
@@ -110,12 +156,14 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
 
     this.songs.createFromTemplate(this.newTitle.trim(), this.templateId);
 
+    this.openEditor();
     this.newTitle = '';
     this.editingEntry = null;
     this.notice = '';
   }
 
   select(setlist: Setlist): void {
+    this.openEditor();
     this.songs.setActiveSetlist(setlist.id);
     this.editingEntry = null;
     this.newSectionName = '';
@@ -171,6 +219,10 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
   }
 
   async broadcast(): Promise<void> {
+    if (!this.catalogue.activeLeader()) {
+      this.notice = 'Choose who is leading before broadcasting.';
+      return;
+    }
     if (
       !this.active?.songs.length ||
       !this.realtime.canSend ||
@@ -188,20 +240,25 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
     );
   }
 
-  async deleteSetlist(): Promise<void> {
-    if (!this.active || !this.realtime.canSend) {
+  async deleteSetlist(list: Setlist | null = this.active): Promise<void> {
+    if (!list || !this.realtime.canSend) return;
+    const id = list.id;
+    if (
+      !(await this.confirmation.ask({
+        title: 'Delete setlist?',
+        message: `Delete “${list.name}”?${this.broadcastId === id ? ' Its live broadcast will also stop.' : ''} This cannot be undone.`,
+        action: 'Delete setlist',
+      }))
+    )
       return;
-    }
-
-    const id = this.active.id;
-    if (!await this.confirmation.ask({title: 'Delete setlist?', message: `“${this.active.name}” and its service items will be deleted. This cannot be undone.`, action: 'Delete setlist'})) {
-      return;
-    }
-
-    if (!this.realtime.canSend || this.active?.id !== id) return;
+    if (!this.realtime.canSend) return;
+    const deletingActive = this.active?.id === id;
     this.songs.deleteSetlist(id);
-    this.editingEntry = null;
-    this.notice = '';
+    if (deletingActive) {
+      this.editingEntry = null;
+      this.editorOpen = false;
+    }
+    await this.confirmSave('Setlist deleted.');
   }
 
   addSection(): void {
@@ -239,7 +296,13 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
     }
 
     const id = this.active.id;
-    if (!await this.confirmation.ask({title: 'Remove section?', message: `“${section.name}” and all its songs and prayers will be removed.`, action: 'Remove section'})) {
+    if (
+      !(await this.confirmation.ask({
+        title: 'Remove section?',
+        message: `“${section.name}” and all its songs and prayers will be removed.`,
+        action: 'Remove section',
+      }))
+    ) {
       return;
     }
 

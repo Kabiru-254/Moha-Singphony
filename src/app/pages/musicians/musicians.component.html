@@ -8,81 +8,93 @@
   <header>
     <span>{{
       currentSongState?.isPrayer
-        ? "PRAYER · ACCOMPANY SOFTLY"
-        : currentSongState?.currentSection || "Live musicians display"
+        ? "Prayer · accompany softly"
+        : currentSongState?.currentSection || "Musicians"
     }}</span>
     <nav>
       <a routerLink="/role-selection" queryParamsHandling="preserve">Home</a
-      ><button (click)="fullscreen()">Full screen</button>
+      ><button (click)="fullscreen()">Full screen ↗</button>
     </nav>
   </header>
   <p *ngIf="fullscreenError" class="fullscreen-error">{{ fullscreenError }}</p>
-  <main>
-    <section class="key-panel">
+  <main
+    [class.no-key]="!currentSongState?.currentKey"
+    [class.key-only]="!currentSongState?.song"
+  >
+    <section class="key-panel" *ngIf="currentSongState?.currentKey">
       <small>CURRENT KEY</small
-      ><strong>{{ currentSongState?.currentKey || "?" }}</strong>
+      ><strong>{{ currentSongState?.currentKey }}</strong>
     </section>
-    <section class="song-panel" appFitDisplay>
+    <section
+      class="song-panel"
+      appFitDisplay
+      *ngIf="currentSongState?.song as song; else idle"
+    >
       <div class="fit-content">
-        <h1 *ngIf="currentSongState?.song?.title">
-          {{ currentSongState?.song?.title }}
-        </h1>
-        <p *ngIf="currentSongState?.song?.notes" class="song-notes">
-          {{ currentSongState?.song?.notes }}
-        </p>
-        <div
-          class="structure"
-          *ngIf="currentSongState?.song?.steps?.length; else plainStructure"
+        <small class="song-reference" *ngIf="song.bookTitle"
+          >{{ song.bookTitle }} · {{ song.songNo }}</small
         >
+        <h1>{{ song.title }}</h1>
+        <p *ngIf="song.notes" class="song-notes">{{ song.notes }}</p>
+        <div class="structure" *ngIf="song.steps?.length; else plainStructure">
           <span
-            *ngFor="let step of currentSongState?.song?.steps"
+            *ngFor="let step of visibleSteps"
             [class.active]="step.id === currentSongState?.activeStepId"
             >{{ step.label }}</span
           >
         </div>
         <ng-template #plainStructure
           ><p class="structure">
-            {{ currentSongState?.song?.structure?.join(" · ") }}
+            {{ song.structure.join(" · ") }}
           </p></ng-template
         >
       </div>
     </section>
+    <ng-template #idle
+      ><p *ngIf="!currentSongState?.currentKey" class="idle-label">
+        Ready
+      </p></ng-template
+    >
   </main>
   <section
     class="instruction"
     appFitDisplay
+    *ngIf="
+      inbox.active() ||
+      remaining !== null ||
+      currentSongState?.isPrayer ||
+      currentSongState?.stepInstruction
+    "
     role="status"
     aria-live="polite"
     aria-atomic="true"
   >
     <div class="fit-content">
-      <ng-container *ngIf="inbox.active() as cue; else persistentInstruction"
+      <ng-container *ngIf="inbox.active() as cue; else direction"
         ><small
-          >{{ cue.sender.split("_").join(" ") }}
-          <b *ngIf="inbox.urgency() > 1"> · AGAIN</b></small
+          >{{ cue.sender.split("_").join(" ")
+          }}<b *ngIf="inbox.urgency() > 1"> · AGAIN</b></small
         ><strong>{{ inbox.text(cue) }}</strong></ng-container
       >
-      <ng-template #persistentInstruction
+      <ng-template #direction
         ><strong>{{
           remaining !== null
             ? "Play groove at your discretion until done"
             : currentSongState?.isPrayer
               ? "Play softly during prayer"
-              : currentSongState?.stepInstruction || "Follow the song leader"
+              : currentSongState?.stepInstruction
         }}</strong></ng-template
       >
       <span *ngIf="remaining !== null">Ending in {{ remaining }} seconds</span>
     </div>
   </section>
-  <footer appFitDisplay>
+  <footer appFitDisplay *ngIf="nextSong as next">
     <div class="fit-content next-song">
       <small>{{
         currentSongState?.isPrayer ? "AFTER PRAYER" : "UP NEXT"
       }}</small
-      ><strong>{{ nextSong?.title || "Follow the song leader" }}</strong
-      ><b *ngIf="nextSong && nextSong.kind !== 'prayer'">{{
-        nextSong.liveKey
-      }}</b>
+      ><strong>{{ next.title }}</strong
+      ><b *ngIf="next.kind !== 'prayer'">{{ next.liveKey }}</b>
     </div>
   </footer>
 </div>

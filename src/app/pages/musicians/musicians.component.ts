@@ -36,6 +36,11 @@ export class MusiciansComponent implements OnInit, OnDestroy {
     public realtime: RealtimeSyncService,
     public inbox: CueInboxService,
   ) {}
+  get visibleSteps() {
+    return (this.currentSongState?.song?.steps ?? []).filter(
+      (s) => !/^(whole|entire) song$/i.test(s.label.trim()),
+    );
+  }
   ngOnInit(): void {
     this.subscriptions.add(
       combineLatest([

@@ -195,6 +195,7 @@ var SongService = class {
   activeSetlistLocalSubject = new Subject2();
   broadcastSetlistLocalSubject = new Subject2();
   liveLocal$ = new Subject2();
+  songStarted$ = new Subject2();
   endingAt$ = new BehaviorSubject2(null);
   ended$ = new BehaviorSubject2(false);
   setlists$ = this.setlistsSubject.asObservable();
@@ -495,6 +496,7 @@ var SongService = class {
       return;
     }
     const song = {
+      ...structuredClone(input.catalogueSong ?? {}),
       id: Date.now() + Math.floor(Math.random() * 1e3),
       entryId: this.generateId("song"),
       title: input.title.trim(),
@@ -615,6 +617,8 @@ var SongService = class {
       "SONG_LEADER" /* SONG_LEADER */,
       false
     );
+    if (accompaniment)
+      this.songStarted$.next({ ...accompaniment, keys: [key] });
     if (prayer2)
       this.announce(
         accompaniment ? `PRAYER \xB7 Play ${accompaniment.title} softly \xB7 KEY ${key}${found.song.notes ? " \xB7 " + found.song.notes : ""}` : `PRAYER \xB7 Play softly \xB7 KEY ${key}`
@@ -789,6 +793,33 @@ var SongService = class {
       recipients
     });
   }
+  broadcastCatalogueSong(song, key) {
+    if (this.broadcastSetlistIdSubject.value) this.leaveSetlist();
+    this.ended$.next(false);
+    this.endingAt$.next(null);
+    this.activeEntryId = null;
+    this.appliedSteps = [];
+    this.nextOverride = null;
+    this.messageService.updateCurrentSong(
+      {
+        song: structuredClone({ ...song, keys: [key] }),
+        currentKey: key,
+        tempo: 0,
+        currentSection: "",
+        isPlaying: true,
+        isPrayer: false,
+        activeStepId: null,
+        stepInstruction: ""
+      },
+      "SONG_LEADER" /* SONG_LEADER */,
+      false
+    );
+    this.announce(`${song.title} \xB7 KEY ${key}`, "SONG_LEADER" /* SONG_LEADER */, [
+      "MUSICIAN" /* MUSICIAN */,
+      "projection_team" /* PROJECTION_TEAM */
+    ]);
+    this.songStarted$.next({ ...song, keys: [key] });
+  }
   leaveSetlist() {
     const live = this.snapshot();
     if (!live.setlist.id) return;
@@ -839,8 +870,9 @@ var SongService = class {
   }
   activateStep(stepId) {
     const current = this.currentBroadcastEntry();
-    if (!current || this.currentState().isPrayer) return;
-    const step = current.song.steps?.find((item) => item.id === stepId);
+    const song = current?.song ?? this.currentState().song;
+    if (!song || this.currentState().isPrayer) return;
+    const step = song.steps?.find((item) => item.id === stepId);
     if (!step) return;
     let key = this.currentState().currentKey;
     if (step.keyAction === "set" && step.key) key = step.key;
@@ -851,15 +883,17 @@ var SongService = class {
           this.appliedSteps.push(step.id);
       }
     }
-    this.updateSong(
-      this.broadcastSetlistIdSubject.value,
-      current.song.entryId,
-      { liveKey: key }
-    );
-    this.patchLiveSong(current.song.entryId, key);
+    if (current) {
+      this.updateSong(
+        this.broadcastSetlistIdSubject.value,
+        current.song.entryId,
+        { liveKey: key }
+      );
+      this.patchLiveSong(current.song.entryId, key);
+    }
     this.messageService.updateCurrentSong(
       {
-        song: { ...current.song, liveKey: key, keys: [key] },
+        song: { ...song, liveKey: key, keys: [key] },
         currentKey: key,
         activeStepId: step.id,
         stepInstruction: step.instruction

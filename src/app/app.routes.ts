@@ -9,6 +9,20 @@ import { DeaconXComponent } from './pages/deacon-x/deacon-x.component';
 
 export const routes: Routes = [
   {
+    path: 'projection-output',
+    loadComponent: () =>
+      import('./projection/projection-output.component').then(
+        (m) => m.ProjectionOutputComponent,
+      ),
+  },
+  {
+    path: 'catalogue',
+    loadComponent: () =>
+      import('./catalogue/catalogue-page.component').then(
+        (m) => m.CataloguePageComponent,
+      ),
+  },
+  {
     path: 'pastor',
     loadComponent: () =>
       import('./pages/pastor/pastor.component').then((m) => m.PastorComponent),

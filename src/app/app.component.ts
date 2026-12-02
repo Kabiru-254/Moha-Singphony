@@ -1,3 +1,4 @@
+import { ProjectionDisplayService } from './projection/projection-display.service';
 import { DialogModule } from '@angular/cdk/dialog';
 import { CueInboxService } from './services/cue-inbox.service';
 import { DisplayAwakeService } from './services/display-awake.service';
@@ -22,6 +23,9 @@ import { SongService } from './services/song.service';
 })
 export class AppComponent implements OnInit, OnDestroy {
   title = 'MOHA-Singphony';
+  get isProjectionOutput(): boolean {
+    return this.router.url.split('?')[0] === '/projection-output';
+  }
 
   private readonly subscriptions = new Subscription();
 
@@ -33,6 +37,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private destroyed = false;
 
   constructor(
+    public display: ProjectionDisplayService,
     public realtime: RealtimeSyncService,
     public inbox: CueInboxService,
     public awake: DisplayAwakeService,
@@ -104,6 +109,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   private checkClosingCountdown(): void {
+    if (this.isProjectionOutput) return;
     const endingAt = this.songs.endingAt$.value;
 
     if (
@@ -127,6 +133,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   private async returnHomeAfterSaving(): Promise<void> {
+    if (this.isProjectionOutput || this.display.presentingHere()) return;
     if (this.navigatingHome) {
       return;
     }

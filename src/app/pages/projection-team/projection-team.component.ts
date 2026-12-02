@@ -1,68 +1,202 @@
+import { ProjectionViewService } from '../../projection/projection-view.service';
+import { activeProjectionSelection, projectionState } from '../../projection/projection-state';
+import {
+  Component,
+  HostListener,
+  ViewChild,
+  ElementRef,
+  OnDestroy,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Component } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { combineLatest, map } from 'rxjs';
-
+import { LyricCanvasComponent } from '../../projection/lyric-canvas.component';
 import {
-  MessageService,
-  RecipientRole,
-} from '../../services/message.service';
-
+  projectionSlides,
+  ProjectionSlide,
+  ProjectionLayout,
+  ProjectionBackground,
+} from '../../projection/projection-model';
+import { ProjectionControlService } from '../../projection/projection-control.service';
 import {
-  SetlistSong,
-  SongService,
-} from '../../services/song.service';
-
-import {
-  TeamConsoleComponent,
-} from '../../shared/team-console/team-console.component';
-
+  ProjectionDisplayService,
+  outputText,
+  outputFingerprint,
+} from '../../projection/projection-display.service';
+import { RealtimeSyncService } from '../../services/realtime-sync.service';
+import { SongPickerService } from '../../catalogue/song-picker.service';
+import { MessageService, RecipientRole } from '../../services/message.service';
+import { SetlistSong, SongService } from '../../services/song.service';
+import { TeamConsoleComponent } from '../../shared/team-console/team-console.component';
 @Component({
   selector: 'app-projection-team',
   standalone: true,
   imports: [
     CommonModule,
+    FormsModule,
     TeamConsoleComponent,
+    LyricCanvasComponent,
   ],
   templateUrl: './projection-team.component.html',
   styleUrl: './projection-team.component.css',
 })
-export class ProjectionTeamComponent {
+export class ProjectionTeamComponent implements OnDestroy {
   readonly role = RecipientRole.PROJECTION_TEAM;
-
-  readonly allowedRecipients: RecipientRole[] = [
+  readonly allowedRecipients = [
     RecipientRole.SONG_LEADER,
     RecipientRole.DEACON,
     RecipientRole.SOUND_TEAM,
   ];
-
   readonly vm$;
+  @ViewChild('presenter') presenter?: ElementRef<HTMLElement>;
+  lyricDraft = '';
+  editingLyrics = false;
+  private lyricPlaybackId = '';
+  get busy() {
+    return this.control.busy();
+  }
+  get projectionError() {
+    return this.control.error();
+  }
+  editLyrics() {
+    const state = projectionState(this.view.live);
+    this.lyricDraft = state.song?.lyrics ?? '';
+    this.lyricPlaybackId = state.playbackId ?? '';
+    this.editingLyrics = true;
+  }
+  async saveLyrics() {
+    if (!this.lyricPlaybackId) return;
+    if (
+      await this.control.send({
+        kind: 'lyrics',
+        playbackId: this.lyricPlaybackId,
+        lyrics: this.lyricDraft,
+      })
+    )
+      this.editingLyrics = false;
+  }
+  show(slide: ProjectionSlide) {
+    return this.control.show(slide);
+  }
+  move(direction: -1 | 1) {
+    this.control.move(direction);
+  }
+  blank() {
+    this.control.blank();
+  }
+  setLayout(layout: ProjectionLayout) {
+    void this.control.options({
+      ...this.view.live.projectionOptions!,
+      layout,
+    });
+  }
+  setBackground(background: ProjectionBackground) {
+    void this.control.options({
+      ...this.view.live.projectionOptions!,
+      background,
+    });
+  }
+  index(slides: ProjectionSlide[]) {
+    return slides.findIndex(
+      (s) => s.id === projectionState(this.view.live).projection?.id,
+    );
+  }
+  async fullscreenHere() {
+    const element = this.presenter?.nativeElement;
+    if (!element) return;
+    this.display.presentingHere.set(true);
+    element.style.display = 'block';
+    try {
+      await element.requestFullscreen();
+      element.tabIndex = -1;
+      element.focus();
+    } catch {
+      this.display.presentingHere.set(false);
+      element.style.removeProperty('display');
+      this.control.error.set(
+        'Fullscreen was blocked. Allow fullscreen and try again.',
+      );
+    }
+  }
+  @HostListener('document:fullscreenchange') fullscreenChanged() {
+    if (document.fullscreenElement !== this.presenter?.nativeElement) {
+      this.display.presentingHere.set(false);
+      this.presenter?.nativeElement.style.removeProperty('display');
+    }
+  }
+  @HostListener('document:keydown', ['$event']) onKey(event: KeyboardEvent) {
+    this.control.key(event);
+  }
+  ngOnDestroy() {
+    this.display.presentingHere.set(false);
+  }
+  instruction(slide: ProjectionSlide): string {
+    const step = this.messages
+      .getCurrentSongState()
+      .song?.steps?.find((s) => s.id === slide.stepId);
+    if (!step) return '';
+    return [
+      step.keyAction === 'set'
+        ? 'Key ' + step.key
+        : step.keyAction === 'up'
+          ? '+1 semitone'
+          : step.keyAction === 'down'
+            ? '−1 semitone'
+            : '',
+      step.instruction,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  async projectCatalogueSong() {
+    await this.picker.open('project', async (selected) => {
+      this.editingLyrics = false;
+      const accepted = await this.control.send({ kind: 'select-song', song: selected.song,
+        selectionId: crypto.randomUUID(),
+        playbackId: this.messages.getCurrentSongState().playbackId || '',
+      });
+      if (!accepted) throw new Error(this.control.error() || 'Projection did not start. Please try again.');
+    });
+  }
 
+  followLeader() {
+    this.editingLyrics = false;
+    void this.control.send({ kind: 'follow', playbackId: projectionState(this.view.live).playbackId || '' });
+  }
   constructor(
-    songs: SongService,
-    messages: MessageService
+    public picker: SongPickerService,
+    public realtime: RealtimeSyncService,
+    public songs: SongService,
+    public messages: MessageService,
+    public control: ProjectionControlService,
+    public display: ProjectionDisplayService,
+    public view: ProjectionViewService,
   ) {
     this.vm$ = combineLatest([
       songs.broadcastSetlist$,
       songs.projectionPreview$,
       messages.currentSong$,
+      view.vm$,
     ]).pipe(
-      map(([broadcast, preview, current]) => {
+      map(([broadcast, preview, leaderCurrent, output]) => {
+        const { current, options } = output;
         const live = broadcast.id ? broadcast : null;
 
-        const currentEntry =
-          current.song as SetlistSong | null;
+        const currentEntry = leaderCurrent.song as SetlistSong | null;
 
         return {
           live,
+          independent: !!activeProjectionSelection(view.live),
+          current,
+          slides: projectionSlides(current.song, options.layout),
+          options,
+          text: outputText(current),
+          fingerprint: outputFingerprint(current, options),
           preview,
-          currentId: live
-            ? currentEntry?.entryId ?? null
-            : null,
-          nextId: live
-            ? songs.getNextSong()?.entryId ?? null
-            : null,
+          currentId: live ? (currentEntry?.entryId ?? null) : null,
+          nextId: live ? (songs.getNextSong()?.entryId ?? null) : null,
         };
-      })
+      }),
     );
   }
 }

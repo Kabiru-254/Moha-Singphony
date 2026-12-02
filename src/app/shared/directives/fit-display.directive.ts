@@ -36,15 +36,22 @@ export class FitDisplayDirective implements AfterViewInit, OnDestroy {
   private fit(): void {
     const host = this.el.nativeElement;
     const content = host.firstElementChild as HTMLElement | null;
-    if (!content || !host.isConnected) return;
+    if (!content || !host.isConnected || host.clientWidth < 2 || host.clientHeight < 2) return;
     host.style.setProperty('--copy-scale', '1');
     // Bounded shrinking keeps all supplied copy available without scrolling.
+    const style = getComputedStyle(host);
+    const height =
+      host.clientHeight -
+      parseFloat(style.paddingTop) -
+      parseFloat(style.paddingBottom);
+    const width =
+      host.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight);
     let scale = 1;
     for (
       let i = 0;
-      i < 24 &&
-      (content.scrollHeight > host.clientHeight ||
-        content.scrollWidth > host.clientWidth);
+      i < 24 && (content.scrollHeight > height + 1 || content.scrollWidth > width + 1);
       i++
     ) {
       scale *= 0.88;

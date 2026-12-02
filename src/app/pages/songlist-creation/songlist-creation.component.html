@@ -1,3 +1,4 @@
+<app-leader-profile></app-leader-profile>
 <fieldset class="setlists-page" [disabled]="!realtime.canSend || saving">
   <header class="page-header">
     <div>
@@ -9,7 +10,8 @@
       >Open live controls →</a
     >
   </header>
-  <div class="workspace">
+  <p class="list-notice" role="status" *ngIf="notice">{{ notice }}</p>
+  <div class="workspace" [class.editor-open]="editorOpen">
     <aside class="sidebar">
       <form (ngSubmit)="createSetlist()">
         <h2>New setlist</h2>
@@ -37,21 +39,38 @@
         </button>
       </form>
       <h2>Saved setlists</h2>
-      <button
-        class="list-option"
-        *ngFor="let list of setlists; trackBy: trackSetlist"
-        [class.selected]="list.id === active?.id"
-        (click)="select(list)"
-      >
-        <strong>{{ list.name }}</strong
-        ><small
-          >{{ list.date | date: "mediumDate" }} · {{ list.songs.length }} items
-          <b *ngIf="broadcastId === list.id"> · LIVE</b></small
+      <div class="saved-lists">
+        <article
+          class="list-row"
+          *ngFor="let list of setlists; trackBy: trackSetlist"
+          [class.selected]="list.id === active?.id"
         >
-      </button>
+          <button class="list-option" (click)="select(list)">
+            <strong>{{ list.name }}</strong
+            ><small
+              >{{ list.date | date: "mediumDate" }} ·
+              {{ list.songs.length }} items
+              <b *ngIf="broadcastId === list.id"> · LIVE</b></small
+            >
+          </button>
+          <button
+            class="delete-list"
+            (click)="deleteSetlist(list)"
+            [attr.aria-label]="'Delete ' + list.name"
+            title="Delete setlist"
+          >
+            <span class="material-icons" aria-hidden="true"
+              >delete_outline</span
+            >
+          </button>
+        </article>
+      </div>
       <p *ngIf="!setlists.length">Your first service starts here.</p>
     </aside>
     <main *ngIf="active as selected; else empty">
+      <button class="back-to-lists" (click)="backToLists()">
+        ← All setlists
+      </button>
       <header class="editor-head">
         <div class="details">
           <label
@@ -66,11 +85,23 @@
           /></label>
         </div>
         <div class="actions">
-          <span class="live-badge" *ngIf="broadcastId === selected.id">Broadcasting</span>
+          <span class="live-badge" *ngIf="broadcastId === selected.id"
+            >Broadcasting</span
+          >
+          <button
+            (click)="share()"
+            [disabled]="!selected.songs.length || editingEntry !== null"
+          >
+            Share with projection
+          </button>
           <button (click)="save()">Save setlist</button
           ><button
             class="primary"
-            [disabled]="!selected.songs.length || editingEntry !== null"
+            [disabled]="
+              !selected.songs.length ||
+              editingEntry !== null ||
+              !catalogue.activeLeader()
+            "
             (click)="broadcast()"
           >
             {{
@@ -80,9 +111,10 @@
             Leave setlist · keep key</button
           ><button class="danger" (click)="deleteSetlist()">Delete</button>
         </div>
-        <p role="status" *ngIf="notice">{{ notice }}</p>
+
         <p *ngIf="broadcastId === selected.id" class="hint">
-          Structural edits stay in the draft until you apply live changes. Existing live keys are preserved.
+          Structural edits stay in the draft until you apply live changes.
+          Existing live keys are preserved.
         </p>
       </header>
       <section
@@ -184,6 +216,9 @@
           </div>
         </article>
         <div class="actions">
+          <button class="primary" (click)="addCatalogueSong(section)">
+            + From catalogue
+          </button>
           <button
             (click)="
               addingSection = addingSection === section.id ? null : section.id
@@ -292,10 +327,12 @@
           ></textarea>
         </label>
         <ng-container *ngIf="editDraft.kind !== 'prayer'"
-          ><h3>Optional clickable steps</h3>
+          ><h3>Automatic musical directions</h3>
           <p class="hint">
-            Each step sends one combined instruction. Relative key changes apply
-            once per song visit, even when a step is tapped again.
+            Match labels to the lyrics, such as Verse 1 or Chorus. Projection
+            entering that section applies its instructions. Use Whole song for
+            directions applied when projection starts. Relative changes apply
+            once per song visit.
           </p>
           <article
             class="step-editor"

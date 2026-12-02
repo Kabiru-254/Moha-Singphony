@@ -1,4 +1,8 @@
-<fieldset class="live-page" [disabled]="!realtime.canSend">
+<app-leader-profile></app-leader-profile>
+<fieldset
+  class="live-page"
+  [disabled]="!realtime.canSend || !catalogue.activeLeader()"
+>
   <header>
     <a
       routerLink="/role-selection"
@@ -34,37 +38,75 @@
 
   <main>
     <section class="flow-toolbar">
-      <strong>{{
-        state?.isPrayer
-          ? "Prayer in progress"
-          : broadcastId
-            ? "Following the setlist"
-            : "Live Direction"
-      }}</strong>
-      <button *ngIf="broadcastId" type="button" (click)="adhoc()">
-        Leave setlist · keep key
-      </button>
       <button
-        *ngIf="!broadcastId && songs.suspended"
         type="button"
-        (click)="resume()"
+        class="find-song"
+        (click)="chooseCatalogueSong()"
       >
-        Resume {{ songs.suspended.setlist.name }}
+        <span class="material-icons" aria-hidden="true">search</span>
+        Find a song
       </button>
-      <button
-        *ngIf="!broadcastId && !state?.isPrayer"
-        type="button"
-        (click)="pray()"
+
+      <div class="service-actions">
+        <button
+          *ngIf="!broadcastId && songs.suspended"
+          type="button"
+          (click)="resume()"
+        >
+          Resume setlist
+        </button>
+
+        <button
+          *ngIf="!broadcastId && !state?.isPrayer"
+          type="button"
+          (click)="pray()"
+        >
+          Prayer
+        </button>
+
+        <button
+          *ngIf="!broadcastId && state?.isPrayer"
+          type="button"
+          (click)="finishPrayer()"
+        >
+          Finish prayer
+        </button>
+
+        <button
+          *ngIf="broadcastId"
+          type="button"
+          (click)="adhoc()"
+        >
+          Leave setlist · keep key
+        </button>
+
+        <button
+          class="stop-song"
+          *ngIf="state?.song || state?.currentKey"
+          type="button"
+          (click)="stopSong()"
+        >
+          Stop song
+        </button>
+      </div>
+
+      <details class="song-options">
+        <summary>More</summary>
+
+        <div class="song-options-menu">
+          <a routerLink="/catalogue" queryParamsHandling="preserve">
+            Manage catalogue
+          </a>
+        </div>
+      </details>
+
+      <p
+        class="catalogue-notice"
+        *ngIf="catalogueNotice"
+        role="alert"
       >
-        Prayer
-      </button>
-      <button
-        *ngIf="!broadcastId && state?.isPrayer"
-        type="button"
-        (click)="finishPrayer()"
-      >
-        Finish prayer
-      </button>
+        {{ catalogueNotice }}
+      </p>
     </section>
 
     <!-- Persistent service information -->
@@ -98,17 +140,25 @@
           </p>
         </ng-template>
 
+        <small class="projection-hint" *ngIf="projectionSteps.length"
+          >Request projection</small
+        >
         <div
           class="song-steps"
-          *ngIf="!state?.isPrayer && state?.song?.steps?.length"
+          *ngIf="!state?.isPrayer && projectionSteps.length"
         >
           <button
-            *ngFor="let item of state?.song?.steps"
+            *ngFor="let item of projectionSteps"
             type="button"
             [class.selected]="state?.activeStepId === item.id"
+            [attr.aria-label]="'Request projection: ' + item.label"
             (click)="step(item.id)"
           >
-            <strong>{{ item.label }}</strong
+            <strong>{{
+              item.label.toLowerCase().startsWith("chorus")
+                ? "Chorus again"
+                : item.label
+            }}</strong
             ><small>{{ item.instruction }}</small>
           </button>
         </div>
