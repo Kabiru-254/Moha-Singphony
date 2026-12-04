@@ -11,6 +11,9 @@ import { RealtimeSyncService } from '../../services/realtime-sync.service';
 import { CueInboxService } from '../../services/cue-inbox.service';
 import { ViewportHeightDirective } from '../../shared/directives/viewport-height.directive';
 import { FitDisplayDirective } from '../../shared/directives/fit-display.directive';
+import {
+  projectionProgress,
+} from '../../projection/projection-model';
 @Component({
   selector: 'app-musicians',
   standalone: true,
@@ -36,10 +39,60 @@ export class MusiciansComponent implements OnInit, OnDestroy {
     public realtime: RealtimeSyncService,
     public inbox: CueInboxService,
   ) {}
-  get visibleSteps() {
-    return (this.currentSongState?.song?.steps ?? []).filter(
-      (s) => !/^(whole|entire) song$/i.test(s.label.trim()),
+  get currentPosition(): string {
+    const state = this.currentSongState;
+
+    if (!state?.song || state.isPrayer) return '';
+
+    return projectionProgress(
+      state.song,
+      state.projection,
+      this.songs.projectionOptions$.value.layout,
+    ).position;
+  }
+  get wholeSongDirections(): string {
+    const song = this.currentSongState?.song;
+    if (!song) return '';
+
+    const instructions = (song.steps ?? [])
+      .filter((step) =>
+        /^(whole|entire) song$/i.test(step.label.trim()),
+      )
+      .map((step) => step.instruction?.trim())
+      .filter((text): text is string => !!text);
+
+    return [...new Set(instructions)].join('\n');
+  }
+
+  get sectionDirections(): string {
+    const state = this.currentSongState;
+
+    if (!state?.song || state.isPrayer) return '';
+
+    const step = state.song.steps?.find(
+      (item) => item.id === state.activeStepId,
     );
+
+    if (
+      step &&
+      !/^(whole|entire) song$/i.test(step.label.trim())
+    ) {
+      return step.instruction?.trim() || '';
+    }
+
+    const instruction = state.stepInstruction?.trim() || '';
+
+    return instruction !== this.wholeSongDirections
+      ? instruction
+      : '';
+  }
+
+  get generalNotes(): string {
+    const notes = this.currentSongState?.song?.notes?.trim() || '';
+
+    return [...new Set(
+      [notes, this.wholeSongDirections].filter(Boolean),
+    )].join('\n');
   }
   ngOnInit(): void {
     this.subscriptions.add(

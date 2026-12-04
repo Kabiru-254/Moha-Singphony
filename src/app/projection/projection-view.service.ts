@@ -1,6 +1,9 @@
 import { Injectable, NgZone, OnDestroy } from '@angular/core';
-import { BehaviorSubject, combineLatest, map, Subscription } from 'rxjs';
-import { MessageService } from '../services/message.service';
+import { BehaviorSubject, combineLatest, map, Subscription, auditTime } from 'rxjs';
+import {
+  CurrentSongState,
+  MessageService,
+} from '../services/message.service';
 import { SongService, LiveServiceSnapshot } from '../services/song.service';
 import { RealtimeSyncService } from '../services/realtime-sync.service';
 import { ProjectionAction, reduceProjection } from './projection-reducer';
@@ -12,6 +15,7 @@ interface VisualFrame {
   live: LiveServiceSnapshot;
   basePlaybackId: string;
   pending: boolean;
+  contexts?: string[];
 }
 // Visual fast path only. Musical actions and durable state still come from Firebase.
 @Injectable({ providedIn: 'root' })
@@ -35,25 +39,68 @@ export class ProjectionViewService implements OnDestroy {
         return { current: projectionState(live), options: projectionOptions(live.projectionOptions),
           pending: !!this.visual.value?.pending };
       }));
-    this.subscription = combineLatest([messages.currentSong$, songs.projectionOptions$,
-      songs.projectionSelection$, songs.ended$]).subscribe(([current]) => {
-      const frame = this.visual.value;
-      if (frame && ((current.playbackId || '') !== frame.basePlaybackId || current.isPrayer || songs.ended$.value || this.confirmed(frame)))
-        this.clear();
-    });
+    this.subscription = combineLatest([
+      messages.currentSong$,
+      songs.projectionOptions$,
+      songs.projectionSelection$,
+      songs.ended$,
+    ])
+      .pipe(auditTime(0))
+      .subscribe(([current]) => {
+        const frame = this.visual.value;
+        if (!frame) return;
+
+        const unexpectedServiceChange =
+          !this.acceptsState(frame, current);
+
+        if (
+          unexpectedServiceChange ||
+          songs.ended$.value ||
+          this.confirmed(frame)
+        ) {
+          this.clear();
+        }
+      });
+
   }
   get live(): LiveServiceSnapshot { return this.visual.value?.live || this.songs.snapshot(); }
   private scope() {
     return `${this.realtime.room()}|${new URLSearchParams(location.search).get('backend') || 'live'}`;
   }
   stage(action: ProjectionAction): string | null {
-    const next = reduceProjection({ live: this.live }, action);
+    const before = this.live;
+    const next = reduceProjection({ live: before }, action);
+
     if (!next) return null;
+
     const id = crypto.randomUUID();
-    const frame: VisualFrame = { id, live: next.room.live,
-      basePlaybackId: this.messages.getCurrentSongState().playbackId || '', pending: true };
+
+    const contexts = [
+      ...new Set([
+        ...(this.visual.value?.contexts ?? []),
+        this.context(this.messages.getCurrentSongState()),
+        this.context(before.current),
+        this.context(next.room.live.current),
+      ]),
+    ];
+
+    const frame: VisualFrame = {
+      id,
+      live: next.room.live,
+      basePlaybackId:
+        this.messages.getCurrentSongState().playbackId || '',
+      contexts,
+      pending: true,
+    };
+
     this.set(frame);
-    this.channel?.postMessage({ type: 'frame', scope: this.scope(), frame });
+
+    this.channel?.postMessage({
+      type: 'frame',
+      scope: this.scope(),
+      frame,
+    });
+
     return id;
   }
   settle(id: string, succeeded: boolean) {
@@ -72,15 +119,33 @@ export class ProjectionViewService implements OnDestroy {
     if (id) this.channel?.postMessage({ type: 'cancel', scope: this.scope(), id });
     this.clear();
   }
-  private receive(data: any) {
+  private receive(data: any): void {
     if (data?.scope !== this.scope()) return;
+
     if (data.type === 'cancel') {
-      if (data.id === this.visual.value?.id) this.clear();
+      if (data.id === this.visual.value?.id) {
+        this.clear();
+      }
+
       return;
     }
+
     const frame = data.frame as VisualFrame;
-    if (data.type !== 'frame' || !frame?.live?.current || !frame.id ||
-        !this.realtime.ready() || frame.basePlaybackId !== (this.messages.getCurrentSongState().playbackId || '')) return;
+
+    if (
+      data.type !== 'frame' ||
+      !frame?.live?.current ||
+      !frame.id ||
+      !this.realtime.ready() ||
+      this.songs.ended$.value ||
+      !this.acceptsState(
+        frame,
+        this.messages.getCurrentSongState(),
+      )
+    ) {
+      return;
+    }
+
     this.set(frame);
   }
   private confirmed(frame: VisualFrame): boolean {
@@ -97,4 +162,25 @@ export class ProjectionViewService implements OnDestroy {
   }
   private clear() { clearTimeout(this.expiry); this.visual.next(null); }
   ngOnDestroy() { this.subscription.unsubscribe(); this.clear(); this.channel?.close(); }
+  private context(state: CurrentSongState): string {
+    return [
+      state.playbackId || '',
+      state.isPrayer ? 'prayer' : 'song',
+    ].join('|');
+  }
+
+  private acceptsState(
+    frame: VisualFrame,
+    state: CurrentSongState,
+  ): boolean {
+    if (frame.contexts?.length) {
+      return frame.contexts.includes(this.context(state));
+    }
+
+    // Compatibility with an output window using the previous format.
+    return (
+      frame.basePlaybackId === (state.playbackId || '') &&
+      !state.isPrayer
+    );
+  }
 }

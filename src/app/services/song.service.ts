@@ -617,6 +617,7 @@ export class SongService {
       Pick<
         SetlistSong,
         | 'lyrics'
+        | 'arrangement'
         | 'title'
         | 'plannedKey'
         | 'liveKey'
@@ -725,7 +726,11 @@ export class SongService {
   // Current song and up next
   // --------------------------------------------------
 
-  selectEntry(entryId: string, clearOverride = true): void {
+  selectEntry(
+  entryId: string,
+  clearOverride = true,
+  projectionPlaybackId?: string,
+): void {
     const found = this.findEntry(this.broadcastSetlistSubject.value, entryId);
 
     if (!found) {
@@ -736,7 +741,12 @@ export class SongService {
       this.nextOverride = null;
     }
 
-    const changedEntry = this.activeEntryId !== entryId;
+    const changedEntry =
+  this.activeEntryId !== entryId ||
+  (
+    !!projectionPlaybackId &&
+    projectionPlaybackId !== this.currentState().playbackId
+  );
     const retainStep =
       !changedEntry &&
       !!found.song.steps?.some(
@@ -754,14 +764,26 @@ export class SongService {
           .slice(Math.max(0, accompanimentStart))
           .find((item) => item.kind !== 'prayer') ?? null)
       : found.song;
+    const playbackId =
+      projectionPlaybackId ||
+      (
+        changedEntry || !this.currentState().playbackId
+          ? this.generateId('playback')
+          : this.currentState().playbackId!
+      );
+
+    if (projectionPlaybackId || prayer) {
+      // Projection explicitly advanced, or prayer must blank the output.
+      this.projectionSelection$.next(null);
+    } else if (changedEntry) {
+      // A leader selection is prepared for projection to accept.
+      this.holdOutputForLeaderSong(playbackId);
+    }
     const key = accompaniment?.liveKey ?? this.currentState().currentKey;
     this.messageService.updateCurrentSong(
       {
         song: accompaniment,
-        playbackId:
-          changedEntry || !this.currentState().playbackId
-            ? this.generateId('playback')
-            : this.currentState().playbackId,
+        playbackId,
         projection:
           changedEntry || prayer
             ? null
@@ -862,6 +884,7 @@ export class SongService {
     key: string,
     sender: RecipientRole = RecipientRole.SONG_LEADER,
   ): void {
+    this.rememberManualKeyOverride();
     this.ended$.next(false);
 
     const current = this.currentBroadcastEntry();
@@ -902,6 +925,7 @@ export class SongService {
     if (!newKey) {
       return;
     }
+    this.rememberManualKeyOverride();
 
     if (current) {
       const setlistId = this.broadcastSetlistIdSubject.value!;
@@ -1034,16 +1058,29 @@ export class SongService {
   }
 
   broadcastCatalogueSong(song: Song, key: string): void {
-    if (this.broadcastSetlistIdSubject.value) this.leaveSetlist();
+    const previousOutput = structuredClone(
+      activeProjectionSelection(this.snapshot())?.state ??
+      this.currentState(),
+    );
+
+    if (this.broadcastSetlistIdSubject.value) {
+      this.leaveSetlist();
+    }
+
     this.ended$.next(false);
     this.endingAt$.next(null);
     this.activeEntryId = null;
     this.appliedSteps = [];
     this.nextOverride = null;
+
+    const playbackId = this.generateId('playback');
+
+    this.holdOutputForLeaderSong(playbackId, previousOutput);
+
     this.messageService.updateCurrentSong(
       {
         song: structuredClone({ ...song, keys: [key] }),
-        playbackId: this.generateId('playback'),
+        playbackId,
         projection: null,
         currentKey: key,
         tempo: 0,
@@ -1056,13 +1093,15 @@ export class SongService {
       RecipientRole.SONG_LEADER,
       false,
     );
-    this.announce(`${song.title} · KEY ${key}`, RecipientRole.SONG_LEADER, [
-      RecipientRole.MUSICIAN,
-      RecipientRole.PROJECTION_TEAM,
-    ]);
+
+    this.announce(
+      `${song.title} · KEY ${key}`,
+      RecipientRole.SONG_LEADER,
+      [RecipientRole.MUSICIAN, RecipientRole.PROJECTION_TEAM],
+    );
+
     this.songStarted$.next({ ...song, keys: [key] });
   }
-
   leaveSetlist(): void {
     const live = this.snapshot();
     if (!live.setlist.id) return;
@@ -1128,7 +1167,18 @@ export class SongService {
           instruction: '',
           keyAction: 'keep' as const,
         }));
-    const patch = { lyrics, steps, structure: steps.map((s) => s.label) };
+    const patch = {
+      lyrics,
+      steps,
+      structure: steps.map((step) => step.label),
+
+      // Editing lyric blocks can invalidate their identifiers.
+      // Restore automatic order when the lyrics actually change.
+      arrangement:
+        lyrics === state.song.lyrics
+          ? state.song.arrangement ?? null
+          : null,
+    };
     const current = this.currentBroadcastEntry();
     if (current) {
       this.updateSong(
@@ -1191,57 +1241,116 @@ export class SongService {
     ]);
   }
 
-  projectSlide(playbackId: string, slideId: string): boolean {
+  projectSlide(
+    playbackId: string,
+    slideId: string,
+    runCommands = true,
+  ): boolean {
     const state = this.currentState();
+
     if (
       !playbackId ||
       state.playbackId !== playbackId ||
       !state.song ||
       state.isPrayer
-    )
+    ) {
       return false;
+    }
+
     const slide = projectionSlides(
       state.song,
       this.projectionOptions$.value.layout,
-    ).find((s) => s.id === slideId);
+    ).find((item) => item.id === slideId);
+
     if (!slide) return false;
+
     const prior = state.projection;
-    // Moving within a long verse must not rerun its musical commands.
-    const enterBlock =
+
+    const stanzaIdentity = (frame: {
+      id: string;
+      stanzaId?: string;
+    }): string =>
+      frame.stanzaId || frame.id.replace(/_[^_]+$/, '');
+
+    const enteredStanza =
       !prior ||
-      prior.blockId !== slide.blockId ||
-      prior.id === slide.id ||
-      prior.id.split('_')[0] !== slide.id.split('_')[0];
-    const whole = state.song.steps?.find((s) =>
-      /^(whole|entire) song$/i.test(s.label.trim()),
+      stanzaIdentity(prior) !== stanzaIdentity(slide);
+
+    const repeatedPage = prior?.id === slide.id;
+    const enteredOrRepeated = enteredStanza || repeatedPage;
+
+    const whole = state.song.steps?.find((step) =>
+      /^(whole|entire) song$/i.test(step.label.trim()),
     );
-    if (!prior && whole && !this.appliedSteps.includes(`whole:${whole.id}`)) {
-      this.activateStep(whole.id, RecipientRole.PROJECTION_TEAM, false);
-      this.appliedSteps.push(`whole:${whole.id}`);
+
+    const step = state.song.steps?.find(
+      (item) => item.id === slide.stepId,
+    );
+
+    const keyBefore = state.currentKey;
+    const directions: string[] = [];
+
+    if (runCommands) {
+      if (
+        whole &&
+        !this.appliedSteps.includes(`whole:${whole.id}`)
+      ) {
+        this.appliedSteps.push(`whole:${whole.id}`);
+
+        this.activateStep(
+          whole.id,
+          RecipientRole.PROJECTION_TEAM,
+          false,
+        );
+
+        if (whole.instruction?.trim()) {
+          directions.push(whole.instruction.trim());
+        }
+      }
+
+      if (enteredOrRepeated && step) {
+        this.activateStep(
+          step.id,
+          RecipientRole.PROJECTION_TEAM,
+          false,
+        );
+
+        if (step.instruction?.trim()) {
+          directions.push(step.instruction.trim());
+        }
+      }
     }
-    if (enterBlock && slide.stepId)
-      this.activateStep(slide.stepId, RecipientRole.PROJECTION_TEAM, false);
-    const after = this.currentState();
+
     this.messageService.updateCurrentSong(
       {
         projection: { ...slide, blank: false },
-        activeStepId: slide.stepId,
+        activeStepId: step?.id ?? null,
         stepInstruction:
-          (slide.stepId ? after.stepInstruction : '') ||
-          whole?.instruction ||
-          '',
+          step?.instruction || whole?.instruction || '',
       },
       RecipientRole.PROJECTION_TEAM,
       false,
     );
-    if (enterBlock) {
-      const final = this.currentState();
+
+    const final = this.currentState();
+    const keyChanged = final.currentKey !== keyBefore;
+    const instructions = [...new Set(directions)];
+
+    // Ordinary verse progress is informational, not a musical cue.
+    if (runCommands && (keyChanged || instructions.length)) {
       this.announce(
-        `${slide.label}${final.currentKey ? ' · KEY ' + final.currentKey : ''}${final.stepInstruction ? ' · ' + final.stepInstruction : ''}`,
+        [
+          slide.label,
+          keyChanged ? `KEY ${final.currentKey}` : '',
+          ...instructions,
+        ]
+          .filter(Boolean)
+          .join(' · '),
         RecipientRole.PROJECTION_TEAM,
         [RecipientRole.MUSICIAN, RecipientRole.SONG_LEADER],
       );
     }
+
     return true;
   }
 
@@ -1295,45 +1404,93 @@ export class SongService {
     sender = RecipientRole.SONG_LEADER,
     notify = true,
   ): void {
+    const state = this.currentState();
     const current = this.currentBroadcastEntry();
-    const song = current?.song ?? this.currentState().song;
-    if (!song || this.currentState().isPrayer) return;
+    const song = current?.song ?? state.song;
+
+    if (!song || state.isPrayer) return;
+
     const step = song.steps?.find((item) => item.id === stepId);
     if (!step) return;
-    let key = this.currentState().currentKey;
-    if (step.keyAction === 'set' && step.key) key = step.key;
-    if (!this.appliedSteps.includes(step.id)) {
-      if (step.keyAction === 'up' || step.keyAction === 'down') {
-        key = this.transpose(key, step.keyAction === 'up' ? 1 : -1) ?? key;
-        // Do not consume a relative action when the key is unknown.
-        if (MUSICAL_KEYS.includes(key as (typeof MUSICAL_KEYS)[number]))
-          this.appliedSteps.push(step.id);
+
+    let key = state.currentKey;
+
+    const overridden = this.appliedSteps.includes(
+      `key-override:${step.id}`,
+    );
+
+    let appliedKey = false;
+
+    if (!overridden) {
+      if (
+        step.keyAction === 'set' &&
+        step.key &&
+        MUSICAL_KEYS.includes(
+          step.key as (typeof MUSICAL_KEYS)[number],
+        )
+      ) {
+        key = step.key;
+        appliedKey = true;
+      }
+
+      if (
+        (step.keyAction === 'up' || step.keyAction === 'down') &&
+        !this.appliedSteps.includes(step.id)
+      ) {
+        const transposed = this.transpose(
+          key,
+          step.keyAction === 'up' ? 1 : -1,
+        );
+
+        // An unknown key must not consume the relative action.
+        if (transposed !== null) {
+          key = transposed;
+          appliedKey = true;
+        }
       }
     }
-    if (current) {
+
+    if (appliedKey) {
+      this.rememberAutomaticKey(step.id);
+    }
+
+    // Avoid rewriting the setlist for instructions that do not change its key.
+    if (current && key !== current.song.liveKey) {
       this.updateSong(
         this.broadcastSetlistIdSubject.value!,
         current.song.entryId,
         { liveKey: key },
       );
+
       this.patchLiveSong(current.song.entryId, key);
     }
+
     this.messageService.updateCurrentSong(
       {
-        song: { ...song, liveKey: key, keys: [key] } as SetlistSong,
+        song: {
+          ...song,
+          liveKey: key,
+          keys: key ? [key] : [],
+        } as SetlistSong,
         currentKey: key,
         activeStepId: step.id,
-        stepInstruction: step.instruction,
+        stepInstruction: step.instruction || '',
       },
       sender,
       false,
     );
-    if (notify)
+
+    if (notify) {
       this.announce(
-        `${step.label}${key ? ' · KEY ' + key : ''}${step.instruction ? ' · ' + step.instruction : ''}`,
+        `${step.label}${
+          key ? ' · KEY ' + key : ''
+        }${
+          step.instruction ? ' · ' + step.instruction : ''
+        }`,
         sender,
         [RecipientRole.MUSICIAN, RecipientRole.SONG_LEADER],
       );
+    }
   }
 
   saveTemplate(name: string, setlistId: string): void {
@@ -1647,4 +1804,68 @@ export class SongService {
       Math.random().toString(36).slice(2, 8)
     );
   }
+
+  private rememberManualKeyOverride(): void {
+    const state = this.currentState();
+
+    const activeStep = state.song?.steps?.find(
+      (step) => step.id === state.activeStepId,
+    );
+
+    const lastKeyMarker = this.appliedSteps.find(
+      (value) => value.startsWith('last-key:'),
+    );
+
+    const affectedIds = new Set<string>();
+
+    if (lastKeyMarker) {
+      affectedIds.add(lastKeyMarker.slice('last-key:'.length));
+    }
+
+    if (activeStep && activeStep.keyAction !== 'keep') {
+      affectedIds.add(activeStep.id);
+    }
+
+    for (const id of affectedIds) {
+      const marker = `key-override:${id}`;
+
+      if (!this.appliedSteps.includes(marker)) {
+        this.appliedSteps.push(marker);
+      }
+    }
+  }
+
+  private rememberAutomaticKey(stepId: string): void {
+    // Only one instruction is the most recent automatic key command.
+    this.appliedSteps = this.appliedSteps.filter(
+      (value) => !value.startsWith('last-key:'),
+    );
+
+    this.appliedSteps.push(`last-key:${stepId}`);
+
+    if (!this.appliedSteps.includes(stepId)) {
+      this.appliedSteps.push(stepId);
+    }
+  }
+
+  private holdOutputForLeaderSong(
+    nextPlaybackId: string,
+    previousOutput?: CurrentSongState,
+  ): void {
+    const output =
+      previousOutput ??
+      activeProjectionSelection(this.snapshot())?.state ??
+      this.currentState();
+
+    if (output.song && output.projection && !output.isPrayer) {
+      this.projectionSelection$.next({
+        basePlaybackId: nextPlaybackId,
+        state: structuredClone(output),
+        awaitingLeader: true,
+      });
+    } else {
+      this.projectionSelection$.next(null);
+    }
+  }
+
 }

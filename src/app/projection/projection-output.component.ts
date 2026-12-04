@@ -20,6 +20,7 @@ import { outputFingerprint, outputText } from './projection-display.service';
   template: `<ng-container *ngIf="vm$ | async as vm">
     <app-lyric-canvas
       [text]="vm.text"
+      [state]="vm.state"
       [options]="vm.options"
       [attr.data-frame]="vm.fingerprint"
       [identifyRoom]="identifying ? realtime.room() : ''"
@@ -55,9 +56,14 @@ export class ProjectionOutputComponent implements OnDestroy {
     private control: ProjectionControlService,
     public view: ProjectionViewService,
   ) {
-    this.vm$ = view.vm$.pipe(map(({ current: state, options }) => ({
-      text: outputText(state), options, fingerprint: outputFingerprint(state, options),
-    })));
+    this.vm$ = view.vm$.pipe(
+      map(({ current: state, options }) => ({
+        state,
+        text: outputText(state),
+        options,
+        fingerprint: outputFingerprint(state, options),
+      })),
+    );
     for (const node of [document.documentElement, document.body]) {
       this.previous.push({
         node,

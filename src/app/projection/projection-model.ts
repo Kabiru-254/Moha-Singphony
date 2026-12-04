@@ -92,43 +92,209 @@ export interface ProjectionFrame extends ProjectionSlide {
   blank: boolean;
   resumeOffset?: number;
 }
-const normal = (text: string) => text.trim().toLowerCase().replace(/[:.]$/, '');
+const normal = (text: string) =>
+  text.trim().toLowerCase().replace(/[:.]$/, '');
+
+type LyricBlock = ReturnType<typeof parseLyrics>[number];
+
+export interface SongSequenceEntry {
+  id: string;
+  block: LyricBlock;
+}
+
+export function songSequence(
+  song: Song | null,
+): SongSequenceEntry[] {
+  if (!song?.lyrics) return [];
+
+  const blocks = parseLyrics(song.lyrics);
+
+  if (Array.isArray(song.arrangement)) {
+    const byId = new Map(
+      blocks.map((block) => [block.id, block]),
+    );
+
+    const ids = new Set<string>();
+
+    // Do not silently invent an order if references are invalid.
+    if (
+      song.arrangement.some((entry) => {
+        const invalid =
+          !entry.id ||
+          ids.has(entry.id) ||
+          !byId.has(entry.blockId);
+
+        ids.add(entry.id);
+        return invalid;
+      })
+    ) {
+      return [];
+    }
+
+    return song.arrangement.map((entry) => ({
+      id: entry.id,
+      block: byId.get(entry.blockId)!,
+    }));
+  }
+
+  const chorus = blocks.find((block) =>
+    /^chorus\b/i.test(block.label),
+  );
+
+  const hasVerses = blocks.some((block) =>
+    /^verse\b/i.test(block.label),
+  );
+
+  const ordered =
+    chorus && hasVerses
+      ? blocks
+        .filter((block) => block.id !== chorus.id)
+        .flatMap((block) =>
+          /^verse\b/i.test(block.label)
+            ? [block, chorus]
+            : [block],
+        )
+      : blocks;
+
+  // Preserve the existing default slide identities.
+  return ordered.map((block, index) => ({
+    id: `${index}_${block.id}`,
+    block,
+  }));
+}
+
 export function projectionSlides(
   song: Song | null,
   layout: ProjectionLayout = 'full',
 ): ProjectionSlide[] {
-  if (!song?.lyrics) return [];
-  const blocks = parseLyrics(song.lyrics);
-  const chorus = blocks.find((b) => /^chorus\b/i.test(b.label));
-  const hasVerses = blocks.some((b) => /^verse\b/i.test(b.label));
-  const ordered =
-    chorus && hasVerses
-      ? blocks
-          .filter((b) => b.id !== chorus.id)
-          .flatMap((b) => (/^verse\b/i.test(b.label) ? [b, chorus] : [b]))
-      : blocks;
-  return ordered.flatMap((block, occurrence) => {
+  if (!song) return [];
+
+  return songSequence(song).flatMap((entry) => {
+    const block = entry.block;
+
     const step =
-      song.steps?.find((s) => normal(s.label) === normal(block.label)) ??
       song.steps?.find(
-        (s) =>
-          s.id === `songlib_${song.catalogueId}_${block.id}` &&
-          !/^(verse|chorus)\b/i.test(s.label),
+        (item) => normal(item.label) === normal(block.label),
+      ) ??
+      song.steps?.find(
+        (item) =>
+          item.id === `songlib_${song.catalogueId}_${block.id}` &&
+          !/^(verse|chorus)\b/i.test(item.label),
       );
+
     const pages =
       layout === 'subtitles'
         ? subtitlePages(block.text)
         : [{ text: block.text, wordOffset: 0 }];
-    return pages.map((page, i) => ({
-      id: `${occurrence}_${block.id}_${layout === 'full' ? '0' : 's' + i}`,
-      stanzaId: `${occurrence}_${block.id}`,
+
+    return pages.map((page, index) => ({
+      id: `${entry.id}_${
+        layout === 'full' ? '0' : 's' + index
+      }`,
+      stanzaId: entry.id,
       blockId: block.id,
       label: block.label,
       text: page.text,
       wordOffset: page.wordOffset,
-      part: i + 1,
+      part: index + 1,
       parts: pages.length,
       stepId: step?.id ?? null,
     }));
   });
+}
+
+export interface ProjectionProgress {
+  position: string;
+  indicator: string;
+  navigationLabel: string;
+}
+
+export function projectionProgress(
+  song: Song | null,
+  frame: ProjectionFrame | null | undefined,
+  layout: ProjectionLayout = 'full',
+): ProjectionProgress {
+  const empty: ProjectionProgress = {
+    position: '',
+    indicator: '',
+    navigationLabel: '',
+  };
+
+  if (!song || !frame) return empty;
+
+  const slides = projectionSlides(song, layout);
+  const pageIndex = slides.findIndex(
+    (slide) => slide.id === frame.id,
+  );
+
+  if (pageIndex < 0) return empty;
+
+  const sequence = songSequence(song);
+  const currentSlide = slides[pageIndex];
+
+  const sectionIndex = sequence.findIndex(
+    (entry) => entry.id === currentSlide.stanzaId,
+  );
+
+  if (sectionIndex < 0) return empty;
+
+  const label = sequence[sectionIndex].block.label;
+  const following = sequence.slice(sectionIndex + 1);
+
+  let position = label;
+
+  if (/^chorus\b/i.test(label)) {
+    const anotherChorus = following.some((entry) =>
+      /^chorus\b/i.test(entry.block.label),
+    );
+
+    position = anotherChorus ? label : 'Final chorus';
+
+    if (following.length) {
+      position += ` · Next: ${following[0].block.label}`;
+    }
+  } else if (Array.isArray(song.arrangement)) {
+    position =
+      `${label} · Part ${sectionIndex + 1} of ${sequence.length}`;
+  } else {
+    const match = /^verse\s+(\d+)\s*[:.]?$/i.exec(label.trim());
+
+    if (match) {
+      const verses = new Set(
+        sequence
+          .map((entry) =>
+            /^verse\s+(\d+)\s*[:.]?$/i.exec(
+              entry.block.label.trim(),
+            ),
+          )
+          .filter(
+            (item): item is RegExpExecArray => item !== null,
+          )
+          .map((item) => Number(item[1])),
+      );
+
+      const sequential =
+        verses.size > 0 &&
+        [...verses].every(
+          (number) => number >= 1 && number <= verses.size,
+        );
+
+      position = sequential
+        ? `Verse ${Number(match[1])} of ${verses.size}`
+        : label;
+    }
+  }
+
+  const last = pageIndex === slides.length - 1;
+  const first = pageIndex === 0;
+
+  return {
+    position,
+    indicator: last ? '▲' : first ? '▼' : '▲ ▼',
+    navigationLabel: last
+      ? 'Last slide of this song'
+      : first
+        ? 'First slide; more slides follow'
+        : 'Previous and next slides available',
+  };
 }

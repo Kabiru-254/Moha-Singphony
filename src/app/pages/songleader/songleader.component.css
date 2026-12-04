@@ -1137,3 +1137,31 @@ textarea {
     grid-column: 1 / -1;
   }
 }
+
+/* Musical controls and the running order stay together. */
+.live-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.live-grid > .navigation {
+  grid-row: auto;
+}
+
+.live-grid > .side-column {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.navigation .setlist-songs {
+  max-height: 420px;
+}
+
+@media (max-width: 700px) {
+  .live-grid > .side-column {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .navigation .setlist-songs {
+    max-height: 340px;
+  }
+}

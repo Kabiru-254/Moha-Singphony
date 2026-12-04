@@ -676,3 +676,57 @@ details.output-settings > button {
     margin-left: auto;
   }
 }
+
+.leader-song-ready {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+
+  margin: 0 0 20px;
+  padding: 16px 18px;
+
+  border: 1px solid #cbd9bf;
+  border-left: 4px solid #54734a;
+  border-radius: 6px;
+  background: #f0f5e9;
+  color: #253d33;
+}
+
+.leader-song-ready small {
+  display: block;
+  margin-bottom: 5px;
+  color: #627459;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.leader-song-ready strong {
+  display: block;
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.leader-song-ready span {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+}
+
+.ready-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 650px) {
+  .ready-actions {
+    width: 100%;
+  }
+
+  .ready-actions button {
+    flex: 1;
+  }
+}

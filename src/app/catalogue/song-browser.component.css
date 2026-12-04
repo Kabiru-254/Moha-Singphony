@@ -590,3 +590,47 @@ aside:focus {
     width: 100%;
   }
 }
+
+.lyrics-disclosure {
+  margin-top: 18px;
+  border-top: 1px solid #dce4d4;
+}
+
+.lyrics-disclosure > summary {
+  padding: 13px 0;
+  color: #48633e;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lyrics-disclosure > summary:focus-visible {
+  outline: 2px solid #78936b;
+  outline-offset: 3px;
+}
+
+.all-books-toggle {
+  margin-top: 9px;
+  min-height: 36px;
+  padding: 7px 12px;
+
+  border: 1px solid #cdd9c3;
+  border-radius: 5px;
+  background: #fffef9;
+  color: #405b37;
+
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.all-books-toggle.selected {
+  border-color: #6f8d60;
+  background: #eaf1e2;
+  font-weight: 600;
+}
+
+.all-books-toggle:focus-visible {
+  outline: 2px solid #78936b;
+  outline-offset: 3px;
+}

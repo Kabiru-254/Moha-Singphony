@@ -269,6 +269,117 @@
         </div>
       </section>
 
+      <!-- Current song and up-next controls -->
+      <section class="panel navigation">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">Setlist</span>
+            <h2>Song flow</h2>
+          </div>
+        </div>
+
+        <ng-container *ngIf="broadcast as liveSetlist; else noBroadcast">
+          <div class="nav-buttons">
+            <button
+              type="button"
+              [disabled]="
+                  !liveSetlist.songs.length ||
+                  liveSetlist.songs[0].entryId === songs.activeEntryId
+                "
+              (click)="previous()"
+            >
+                <span class="material-icons" aria-hidden="true">
+                  skip_previous
+                </span>
+
+              Previous
+            </button>
+
+            <button
+              type="button"
+              class="next"
+              [disabled]="!nextSong"
+              (click)="next()"
+            >
+              Next
+
+              <span class="material-icons" aria-hidden="true">
+                  skip_next
+                </span>
+            </button>
+          </div>
+
+          <label class="up-next-control">
+            <span>Up next</span>
+
+            <select
+              [ngModel]="songs.nextOverride"
+              (ngModelChange)="setUpNext($event)"
+              aria-label="Choose the next song"
+            >
+              <option [ngValue]="null">Follow setlist order</option>
+
+              <optgroup
+                *ngFor="let section of liveSetlist.sections"
+                [label]="section.name"
+              >
+                <option
+                  *ngFor="let song of section.songs; let index = index"
+                  [ngValue]="song.entryId"
+                >
+                  {{ index + 1 }}. {{ song.title }} · {{ song.liveKey }}
+                </option>
+              </optgroup>
+            </select>
+          </label>
+
+          <button
+            *ngIf="songs.nextOverride"
+            type="button"
+            class="clear-override"
+            (click)="setUpNext(null)"
+          >
+            Return to setlist order
+          </button>
+
+          <div class="setlist-songs">
+            <div
+              *ngFor="let section of liveSetlist.sections"
+              class="live-section"
+            >
+              <h3>{{ section.name }}</h3>
+
+              <button
+                *ngFor="let song of section.songs; let index = index"
+                type="button"
+                [class.current]="song.entryId === songs.activeEntryId"
+                [attr.aria-current]="
+                    song.entryId === songs.activeEntryId ? 'true' : null
+                  "
+                (click)="selectSong(song)"
+              >
+                <span>{{ index + 1 }}. {{ song.title }}</span>
+                <strong>{{ song.liveKey }}</strong>
+              </button>
+            </div>
+          </div>
+
+          <button type="button" class="adhoc-button" (click)="adhoc()">
+            Leave setlist · keep current key
+          </button>
+        </ng-container>
+
+        <ng-template #noBroadcast>
+          <a
+            routerLink="/song-list-creation"
+            queryParamsHandling="preserve"
+            class="empty-link"
+          >
+            Create or broadcast a setlist
+          </a>
+        </ng-template>
+      </section>
+
       <aside class="side-column">
         <app-projection-share></app-projection-share>
 
@@ -313,116 +424,6 @@
           </div>
         </section>
 
-        <!-- Current song and up-next controls -->
-        <section class="panel navigation">
-          <div class="section-heading">
-            <div>
-              <span class="eyebrow">Setlist</span>
-              <h2>Song flow</h2>
-            </div>
-          </div>
-
-          <ng-container *ngIf="broadcast as liveSetlist; else noBroadcast">
-            <div class="nav-buttons">
-              <button
-                type="button"
-                [disabled]="
-                  !liveSetlist.songs.length ||
-                  liveSetlist.songs[0].entryId === songs.activeEntryId
-                "
-                (click)="previous()"
-              >
-                <span class="material-icons" aria-hidden="true">
-                  skip_previous
-                </span>
-
-                Previous
-              </button>
-
-              <button
-                type="button"
-                class="next"
-                [disabled]="!nextSong"
-                (click)="next()"
-              >
-                Next
-
-                <span class="material-icons" aria-hidden="true">
-                  skip_next
-                </span>
-              </button>
-            </div>
-
-            <label class="up-next-control">
-              <span>Up next</span>
-
-              <select
-                [ngModel]="songs.nextOverride"
-                (ngModelChange)="setUpNext($event)"
-                aria-label="Choose the next song"
-              >
-                <option [ngValue]="null">Follow setlist order</option>
-
-                <optgroup
-                  *ngFor="let section of liveSetlist.sections"
-                  [label]="section.name"
-                >
-                  <option
-                    *ngFor="let song of section.songs; let index = index"
-                    [ngValue]="song.entryId"
-                  >
-                    {{ index + 1 }}. {{ song.title }} · {{ song.liveKey }}
-                  </option>
-                </optgroup>
-              </select>
-            </label>
-
-            <button
-              *ngIf="songs.nextOverride"
-              type="button"
-              class="clear-override"
-              (click)="setUpNext(null)"
-            >
-              Return to setlist order
-            </button>
-
-            <div class="setlist-songs">
-              <div
-                *ngFor="let section of liveSetlist.sections"
-                class="live-section"
-              >
-                <h3>{{ section.name }}</h3>
-
-                <button
-                  *ngFor="let song of section.songs; let index = index"
-                  type="button"
-                  [class.current]="song.entryId === songs.activeEntryId"
-                  [attr.aria-current]="
-                    song.entryId === songs.activeEntryId ? 'true' : null
-                  "
-                  (click)="selectSong(song)"
-                >
-                  <span>{{ index + 1 }}. {{ song.title }}</span>
-                  <strong>{{ song.liveKey }}</strong>
-                </button>
-              </div>
-            </div>
-
-            <button type="button" class="adhoc-button" (click)="adhoc()">
-              Leave setlist · keep current key
-            </button>
-          </ng-container>
-
-          <ng-template #noBroadcast>
-            <a
-              routerLink="/song-list-creation"
-              queryParamsHandling="preserve"
-              class="empty-link"
-            >
-              Create or broadcast a setlist
-            </a>
-          </ng-template>
-        </section>
 
         <!-- Custom text with explicitly selected recipients -->
         <section class="panel custom-message">

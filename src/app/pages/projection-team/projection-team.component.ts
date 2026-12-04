@@ -49,6 +49,7 @@ export class ProjectionTeamComponent implements OnDestroy {
   ];
   readonly vm$;
   @ViewChild('presenter') presenter?: ElementRef<HTMLElement>;
+  @ViewChild('projectionControls') projectionControls?: ElementRef<HTMLElement>;
   lyricDraft = '';
   editingLyrics = false;
   private lyricPlaybackId = '';
@@ -57,6 +58,11 @@ export class ProjectionTeamComponent implements OnDestroy {
   }
   get projectionError() {
     return this.control.error();
+  }
+  focusProjectionControls(): void {
+    this.projectionControls?.nativeElement.focus({
+      preventScroll: true,
+    });
   }
   editLyrics() {
     const state = projectionState(this.view.live);
@@ -131,6 +137,8 @@ export class ProjectionTeamComponent implements OnDestroy {
     this.display.presentingHere.set(false);
   }
   instruction(slide: ProjectionSlide): string {
+    if (activeProjectionSelection(this.view.live)) return '';
+
     const step = this.messages
       .getCurrentSongState()
       .song?.steps?.find((s) => s.id === slide.stepId);
@@ -159,9 +167,9 @@ export class ProjectionTeamComponent implements OnDestroy {
     });
   }
 
-  followLeader() {
+  followLeader(): void {
     this.editingLyrics = false;
-    void this.control.send({ kind: 'follow', playbackId: projectionState(this.view.live).playbackId || '' });
+    void this.control.projectLeaderSong();
   }
   constructor(
     public picker: SongPickerService,
@@ -184,9 +192,28 @@ export class ProjectionTeamComponent implements OnDestroy {
 
         const currentEntry = leaderCurrent.song as SetlistSong | null;
 
+        const selection = activeProjectionSelection(view.live);
+
+        const leaderSlides = projectionSlides(
+          leaderCurrent.song,
+          options.layout,
+        );
+
+        const leaderSongReady =
+          !leaderCurrent.isPrayer &&
+          !!leaderCurrent.song &&
+          (
+            !!selection ||
+            !leaderCurrent.projection
+          );
+
         return {
           live,
-          independent: !!activeProjectionSelection(view.live),
+          independent: !!selection && !selection.awaitingLeader,
+          waitingLeader: !!selection?.awaitingLeader,
+          leaderCurrent,
+          leaderSongReady,
+          leaderHasLyrics: leaderSlides.length > 0,
           current,
           slides: projectionSlides(current.song, options.layout),
           options,

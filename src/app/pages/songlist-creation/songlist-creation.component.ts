@@ -3,13 +3,24 @@ import { SongPickerService } from '../../catalogue/song-picker.service';
 import { LeaderProfileComponent } from '../../catalogue/leader-profile.component';
 import { ConfirmationService } from '../../shared/confirmation/confirmation.service';
 import { A11yModule } from '@angular/cdk/a11y';
-import { SongStep } from '../../services/message.service';
+import {
+  SongStep,
+  SongArrangementEntry,
+} from '../../services/message.service';
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
-
+import { parseLyrics } from '../../catalogue/catalogue-model';
+import {
+  songSequence,
+} from '../../projection/projection-model';
+import {
+  DragDropModule,
+  CdkDragDrop,
+  moveItemInArray,
+} from '@angular/cdk/drag-drop';
 import { RealtimeSyncService } from '../../services/realtime-sync.service';
 
 import {
@@ -27,6 +38,8 @@ interface SongForm {
   structure: string;
   steps: SongStep[];
   kind: 'song' | 'prayer';
+  lyrics: string;
+  arrangement: SongArrangementEntry[] | null;
 }
 
 @Component({
@@ -38,6 +51,7 @@ interface SongForm {
     FormsModule,
     RouterLink,
     LeaderProfileComponent,
+    DragDropModule
   ],
   templateUrl: './songlist-creation.component.html',
   styleUrl: './songlist-creation.component.css',
@@ -48,6 +62,9 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
   setlists: Setlist[] = [];
   active: Setlist | null = null;
   broadcastId: string | null = null;
+  arrangementError = '';
+  automaticArrangement: SongArrangementEntry[] = [];
+  openArrangementId: string | null = null;
 
   newTitle = '';
   templateId = 'sunday';
@@ -168,6 +185,21 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
     this.editingEntry = null;
     this.newSectionName = '';
     this.notice = '';
+  }
+
+  lyricsForStep(label: string): string {
+    const song = this.active?.songs.find(
+      (item) => item.entryId === this.editingEntry,
+    );
+
+    if (!song?.lyrics) return '';
+
+    const normalize = (value: string) =>
+      value.trim().toLowerCase().replace(/[:.]$/, '');
+
+    return parseLyrics(song.lyrics).find(
+      (block) => normalize(block.label) === normalize(label),
+    )?.text || '';
   }
 
   saveDetails(): boolean {
@@ -350,6 +382,7 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
   }
 
   editSong(song: SetlistSong): void {
+    this.arrangementError = '';
     this.editingEntry = song.entryId;
 
     this.editDraft = {
@@ -359,7 +392,20 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       structure: song.structure.join(', '),
       steps: structuredClone(song.steps ?? []),
       kind: song.kind ?? 'song',
+      lyrics: song.lyrics || '',
+      arrangement: Array.isArray(song.arrangement)
+        ? structuredClone(song.arrangement)
+        : null,
     };
+    this.automaticArrangement = songSequence({
+      ...song,
+      arrangement: null,
+    }).map((entry) => ({
+      id: crypto.randomUUID(),
+      blockId: entry.block.id,
+    }));
+
+    this.openArrangementId = null;
   }
 
   saveSongEdit(): void {
@@ -370,6 +416,32 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       !this.editDraft.title.trim()
     ) {
       return;
+    }
+
+    this.arrangementError = '';
+
+    const arrangement = this.editDraft.arrangement;
+
+    if (this.editDraft.kind !== 'prayer' && arrangement !== null) {
+      const available = new Set(
+        this.arrangementBlocks.map((block) => block.id),
+      );
+
+      const ids = new Set(
+        arrangement.map((entry) => entry.id),
+      );
+
+      if (
+        !arrangement.length ||
+        ids.size !== arrangement.length ||
+        arrangement.some(
+          (entry) => !entry.id || !available.has(entry.blockId),
+        )
+      ) {
+        this.arrangementError =
+          'Add at least one valid section, or use automatic order.';
+        return;
+      }
     }
 
     this.songs.updateSong(this.active.id, this.editingEntry, {
@@ -385,6 +457,10 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
           instruction: step.instruction.trim(),
         }))
         .filter((step) => !!step.label),
+      arrangement:
+        this.editDraft.kind === 'prayer'
+          ? null
+          : structuredClone(this.editDraft.arrangement),
 
       // Existing broadcast keys are changed through Live controls.
       // New or non-broadcast entries may be edited here.
@@ -518,6 +594,8 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       structure: '',
       steps: [],
       kind: 'song',
+      lyrics: '',
+      arrangement: null,
     };
   }
 
@@ -527,4 +605,163 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       .map((part) => part.trim())
       .filter(Boolean);
   }
+
+  get arrangementBlocks() {
+    return parseLyrics(this.editDraft.lyrics);
+  }
+
+  arrangementLabel(blockId: string): string {
+    return this.arrangementBlocks.find(
+      (block) => block.id === blockId,
+    )?.label || 'Missing section';
+  }
+
+  get arrangementRows(): SongArrangementEntry[] {
+    return this.editDraft.arrangement ??
+      this.automaticArrangement;
+  }
+
+  useCustomArrangement(): void {
+    if (this.editDraft.arrangement !== null) return;
+
+    this.editDraft.arrangement = structuredClone(
+      this.automaticArrangement,
+    );
+
+    this.arrangementError = '';
+  }
+
+  useAutomaticArrangement(): void {
+    this.editDraft.arrangement = null;
+    this.openArrangementId = null;
+    this.arrangementError = '';
+  }
+
+  dropArrangement(
+    event: CdkDragDrop<SongArrangementEntry[]>,
+  ): void {
+    if (event.previousIndex === event.currentIndex) return;
+
+    this.useCustomArrangement();
+
+    moveItemInArray(
+      this.editDraft.arrangement!,
+      event.previousIndex,
+      event.currentIndex,
+    );
+  }
+
+  addArrangementPart(blockId: string): void {
+    if (
+      !this.arrangementBlocks.some(
+        (block) => block.id === blockId,
+      )
+    ) {
+      return;
+    }
+
+    this.useCustomArrangement();
+
+    this.editDraft.arrangement!.push({
+      id: crypto.randomUUID(),
+      blockId,
+    });
+
+    this.arrangementError = '';
+  }
+
+  repeatArrangementPart(index: number): void {
+    this.useCustomArrangement();
+
+    const arrangement = this.editDraft.arrangement!;
+    const entry = arrangement[index];
+
+    if (!entry) return;
+
+    arrangement.splice(index + 1, 0, {
+      id: crypto.randomUUID(),
+      blockId: entry.blockId,
+    });
+  }
+
+  moveArrangementPart(
+    index: number,
+    direction: -1 | 1,
+  ): void {
+    const target = index + direction;
+
+    if (
+      target < 0 ||
+      target >= this.arrangementRows.length
+    ) {
+      return;
+    }
+
+    this.useCustomArrangement();
+
+    moveItemInArray(
+      this.editDraft.arrangement!,
+      index,
+      target,
+    );
+  }
+
+  removeArrangementPart(index: number): void {
+    this.useCustomArrangement();
+
+    const removed = this.editDraft.arrangement!.splice(
+      index,
+      1,
+    )[0];
+
+    if (removed?.id === this.openArrangementId) {
+      this.openArrangementId = null;
+    }
+  }
+
+  arrangementStep(blockId: string): SongStep | undefined {
+    const label = this.arrangementLabel(blockId);
+
+    const normalize = (value: string) =>
+      value.trim().toLowerCase().replace(/[:.]$/, '');
+
+    return this.editDraft.steps.find(
+      (step) => normalize(step.label) === normalize(label),
+    );
+  }
+
+  toggleArrangementDirections(
+    entry: SongArrangementEntry,
+  ): void {
+    if (this.openArrangementId === entry.id) {
+      this.openArrangementId = null;
+      return;
+    }
+
+    if (!this.arrangementStep(entry.blockId)) {
+      this.editDraft.steps.push({
+        id: `step_${crypto.randomUUID()}`,
+        label: this.arrangementLabel(entry.blockId),
+        instruction: '',
+        keyAction: 'keep',
+        key: this.editDraft.key,
+      });
+    }
+
+    this.openArrangementId = entry.id;
+  }
+
+  arrangementLyrics(blockId: string): string {
+    return this.arrangementBlocks.find(
+      (block) => block.id === blockId,
+    )?.text || '';
+  }
+  
+  trackArrangementPart(
+    _index: number,
+    entry: SongArrangementEntry,
+  ): string {
+    return entry.id;
+  }
+
 }

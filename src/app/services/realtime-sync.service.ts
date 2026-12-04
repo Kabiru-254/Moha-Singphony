@@ -1,12 +1,12 @@
 import {
   ProjectionAction,
+  ProjectionKeyChange,
   reduceProjection,
-  reduceProjectionLive,
+  reduceProjectionPerformance,
 } from '../projection/projection-reducer';
 import { CatalogueService } from '../catalogue/catalogue.service';
 import { Injectable, NgZone, signal } from '@angular/core';
 import { initializeApp } from 'firebase/app';
-
 import {
   connectDatabaseEmulator,
   Database,
@@ -15,6 +15,7 @@ import {
   ref,
   update,
   runTransaction,
+  serverTimestamp,
 } from 'firebase/database';
 
 import { Message, MessageService } from './message.service';
@@ -26,6 +27,17 @@ interface RealtimeConfig {
   projectId?: string;
   roomId?: string;
   catalogueId?: string;
+}
+interface ProjectionCuePacket {
+  id: string;
+  committedAt: number;
+  messages: Message[];
+}
+
+interface ProjectionKeySave {
+  id: string;
+  setlistId: string;
+  changes: ProjectionKeyChange[];
 }
 
 @Injectable({
@@ -47,7 +59,22 @@ export class RealtimeSyncService {
   private db?: Database;
   private path = '';
   private initialized = false;
-  private lastProjectionRevision = ''; 
+  // Only writes that change live service state or invitation state.
+  private readonly pendingLiveWrites = new Set<Promise<void>>();
+
+  private serverTimeOffset = 0;
+  private lastProjectionCueId = '';
+
+// Saved-key copies run in order, separately from navigation.
+  private keySaveTail: Promise<void> = Promise.resolve();
+
+  private readonly failedKeySaves =
+    new Map<string, ProjectionKeySave>();
+
+  readonly setlistsReady = signal(false);
+
+  private liveLoaded = false;
+  private invitationLoaded = false;
 
   private readonly clientId =
     crypto.randomUUID?.() ??
@@ -75,7 +102,17 @@ export class RealtimeSyncService {
   ) {}
 
   get canSend(): boolean {
-    return this.connected() && this.ready() && !this.error();
+    const editsSavedSetlists =
+      /\/(song-leader|song-list-creation)(\/|$)/.test(
+        location.pathname,
+      );
+
+    return (
+      this.connected() &&
+      this.ready() &&
+      !this.error() &&
+      (!editsSavedSetlists || this.setlistsReady())
+    );
   }
 
   async initFromConfig(): Promise<void> {
@@ -153,12 +190,19 @@ export class RealtimeSyncService {
           'catalogueId must use 1–80 letters, numbers, hyphens or underscores.',
         );
       }
-      this.catalogue.configure(this.db, catalogueId, () => this.canSend);
       this.listenForConnection();
       this.listenForState();
       this.listenForMessages();
 
       this.bindLocalChanges();
+
+// Register live-service subscriptions before catalogue subscriptions.
+      this.catalogue.configure(
+        this.db,
+        catalogueId,
+        () => this.canSend,
+      );
+
       this.registerPendingSaveWarning();
     } catch (error) {
       this.error.set(this.errorMessage(error));
@@ -170,57 +214,114 @@ export class RealtimeSyncService {
   // --------------------------------------------------
 
   private listenForConnection(): void {
-    if (!this.db) {
-      return;
-    }
-
-    onValue(ref(this.db, '.info/connected'), (snapshot) => {
-      this.zone.run(() => {
-        this.connected.set(snapshot.val() === true);
-      });
-    });
-  }
-
-  private listenForState(): void {
-    if (!this.db) {
-      return;
-    }
+    if (!this.db) return;
 
     onValue(
-      ref(this.db, this.path),
+      ref(this.db, '.info/serverTimeOffset'),
+      (snapshot) => {
+        const offset = Number(snapshot.val());
+
+        this.serverTimeOffset =
+          Number.isFinite(offset) ? offset : 0;
+      },
+    );
+
+    onValue(
+      ref(this.db, '.info/connected'),
       (snapshot) => {
         this.zone.run(() => {
-          const data = snapshot.val() || {};
-
-          // Local changes have already updated this device.
-          // Do not reapply our own optimistic Firebase events.
-          const revision = data.live?._projectionRevision || '';
-          if (data._originId !== this.clientId || !this.ready() || revision !== this.lastProjectionRevision) {
-            this.knownLists = data.setlists || {};
-
-            this.songs.setSetlistsFromRemote(this.knownLists);
-
-            this.songs.ingestLive(data.live || null);
-            this.songs.ingestInvitation(data.invitation ?? null);
-            this.songs.templates$.next(data.templates ?? {});
-            this.songs.ingestProjectionPreview(data.projectionPreview ?? null);
-          }
-
-          this.lastProjectionRevision = revision;
-          this.ready.set(true);
-
-          if (!this.failed()) {
-            this.error.set('');
-          }
-        });
-      },
-      (error) => {
-        this.zone.run(() => {
-          this.error.set(`Database access failed: ${error.message}`);
+          this.connected.set(snapshot.val() === true);
         });
       },
     );
   }
+
+  private listenForState(): void {
+    if (!this.db) return;
+
+    const updateReady = () => {
+      this.ready.set(
+        this.liveLoaded && this.invitationLoaded,
+      );
+    };
+
+    const listen = (
+      child: string,
+      apply: (value: any) => void,
+    ) => {
+      onValue(
+        ref(this.db!, `${this.path}/${child}`),
+        (snapshot) => {
+          this.zone.run(() => apply(snapshot.val()));
+        },
+        (error) => {
+          this.zone.run(() => {
+            this.error.set(
+              `Could not load ${child}: ${error.message}`,
+            );
+          });
+        },
+      );
+    };
+
+    // Critical live state first.
+    listen('live', (value) => {
+      const initialSnapshot = !this.liveLoaded;
+
+      // Projection transactions use applyLocally:false.
+      // Their state is applied when the committed update arrives.
+      //
+      // Ordinary local actions already update SongService before
+      // being sent, so their own echo can still be ignored.
+      if (
+        initialSnapshot ||
+        value?._originId !== this.clientId ||
+        !!value?._projectionRevision
+      ) {
+        this.songs.ingestLive(value || null);
+      }
+
+      // Apply persistent state before displaying its musical cues.
+      this.receiveProjectionCues(
+        value?._projectionCue ?? null,
+        initialSnapshot,
+      );
+
+      this.liveLoaded = true;
+      updateReady();
+    });
+
+    listen('invitation', (value) => {
+      this.songs.ingestInvitation(value ?? null);
+      this.invitationLoaded = true;
+      updateReady();
+    });
+
+    // Preparation data has separate subscriptions.
+    listen('setlists', (value) => {
+      const next = value || {};
+
+      if (
+        !this.setlistsReady() ||
+        JSON.stringify(next) !== JSON.stringify(this.knownLists)
+      ) {
+        this.knownLists = next;
+        this.songs.setSetlistsFromRemote(next);
+      }
+
+      this.setlistsReady.set(true);
+    });
+
+    listen('templates', (value) => {
+      this.songs.templates$.next(value ?? {});
+    });
+
+    listen('projectionPreview', (value) => {
+      this.songs.ingestProjectionPreview(value ?? null);
+    });
+  }
+
+
 
   private listenForMessages(): void {
     if (!this.db) {
@@ -372,11 +473,13 @@ export class RealtimeSyncService {
   }
 
   private sendBatch(): void {
-    if (!this.db || Object.keys(this.updates).length === 0) {
+    if (
+      !this.db ||
+      Object.keys(this.updates).length === 0
+    ) {
       return;
     }
 
-    // Serialize dates and remove undefined optional properties.
     const data: Record<string, unknown> = JSON.parse(
       JSON.stringify({
         ...this.updates,
@@ -384,11 +487,32 @@ export class RealtimeSyncService {
       }),
     );
 
+    if (
+      data['live'] &&
+      typeof data['live'] === 'object'
+    ) {
+      data['live'] = {
+        ...(data['live'] as Record<string, unknown>),
+        _originId: this.clientId,
+      };
+    }
+
+    const affectsLiveState = Object.keys(data).some(
+      (path) =>
+        path === 'live' ||
+        path.startsWith('live/') ||
+        path === 'invitation' ||
+        path.startsWith('invitation/'),
+    );
+
     this.updates = {};
 
     this.pending.update((count) => count + 1);
 
-    const write = update(ref(this.db, this.path), data)
+    const write = update(
+      ref(this.db, this.path),
+      data,
+    )
       .then(() => {
         this.zone.run(() => {
           if (!this.failed()) {
@@ -407,7 +531,7 @@ export class RealtimeSyncService {
 
           this.error.set(
             `Save failed: ${this.errorMessage(error)}. ` +
-              'Keep this window open and retry.',
+            'Keep this window open and retry.',
           );
         });
 
@@ -416,14 +540,18 @@ export class RealtimeSyncService {
       .finally(() => {
         this.zone.run(() => {
           this.pending.update((count) => count - 1);
+
           this.pendingWrites.delete(write);
+          this.pendingLiveWrites.delete(write);
         });
       });
 
     this.pendingWrites.add(write);
 
-    // Errors are displayed through the error signal.
-    // flush() can still observe the rejected write.
+    if (affectsLiveState) {
+      this.pendingLiveWrites.add(write);
+    }
+
     void write.catch(() => {});
   }
 
@@ -432,59 +560,165 @@ export class RealtimeSyncService {
   // --------------------------------------------------
 
   async project(action: ProjectionAction): Promise<void> {
-    if (!this.db || !this.canSend)
+    if (!this.db || !this.canSend) {
       throw new Error('Wait for the service connection.');
-    // Do not hold lyric navigation behind an unrelated catalogue import/key save.
+    }
+
     this.sendBatch();
-    await Promise.all([...this.pendingWrites]);
-    if (this.error()) throw new Error(this.error());
-    let cues: Message[] = [];
-    const write = (async () => {
-      const revision = crypto.randomUUID();
-      let liveOnly = false;
-      let result = await runTransaction(ref(this.db!, `${this.path}/live`), (live) => {
-        const next = reduceProjectionLive(live, action);
-        return next ? { ...next, _projectionRevision: revision } : undefined;
-      }, { applyLocally: false });
-      if (result.committed) liveOnly = true;
-      else result = await runTransaction(
-        ref(this.db!, this.path),
-        (current) => {
-          const next = reduceProjection(current, action);
-          if (!next) return;
-          cues = next.cues;
-          return { ...next.room, _originId: this.clientId };
-        },
-        { applyLocally: false },
+
+    // Preserve preceding live actions from this device,
+    // without waiting for saved-setlist copies or ordinary cues.
+    await Promise.all([...this.pendingLiveWrites]);
+
+    if (this.error()) {
+      throw new Error(this.error());
+    }
+
+    const revision = crypto.randomUUID();
+
+    const withProjectionMetadata = (
+      live: any,
+      cues: Message[],
+    ): any => {
+      const messages = cues.map((cue, index) => ({
+        ...cue,
+        id: `${revision}_${index}`,
+        originId: this.clientId,
+      }));
+
+      return JSON.parse(
+        JSON.stringify({
+          ...live,
+          _originId: this.clientId,
+          _projectionRevision: revision,
+
+          // State and cues commit together.
+          // No second message write is required.
+          _projectionCue: messages.length
+            ? {
+              id: revision,
+              committedAt: serverTimestamp(),
+              messages,
+            }
+            : null,
+        }),
       );
-      if (!result.committed)
-        throw new Error(
-          'The song or lyrics changed. Select a slide from the current song.',
+    };
+
+    const write = (async () => {
+      let committed = false;
+
+      let keyChanges: ProjectionKeyChange[] = [];
+      let changedSetlistId = '';
+
+      const canUsePerformance = !!reduceProjectionPerformance(
+        this.songs.snapshot(),
+        action,
+      );
+
+      if (canUsePerformance) {
+        const result = await runTransaction(
+          ref(this.db!, `${this.path}/live`),
+          (live) => {
+            // This callback can run more than once.
+            // Keep only effects from its latest attempt.
+            keyChanges = [];
+            changedSetlistId = '';
+
+            if (live === null) return null;
+
+            const next = reduceProjectionPerformance(
+              live,
+              action,
+            );
+
+            if (!next) return;
+
+            keyChanges = next.keyChanges;
+            changedSetlistId = next.setlistId;
+
+            return withProjectionMetadata(
+              next.live,
+              next.cues,
+            );
+          },
+          { applyLocally: false },
         );
-      const saved = result.snapshot.val();
-      this.zone.run(() => {
-        if (!liveOnly) {
-          this.knownLists = saved.setlists ?? {};
-          this.songs.setSetlistsFromRemote(this.knownLists);
+
+        const value = result.snapshot.val();
+
+        committed =
+          result.committed &&
+          value?._projectionRevision === revision;
+      }
+
+      if (!committed) {
+        // Invitation transitions and lyric edits retain
+        // the existing room-level consistency checks.
+        keyChanges = [];
+        changedSetlistId = '';
+
+        const result = await runTransaction(
+          ref(this.db!, this.path),
+          (current) => {
+            if (current === null) return null;
+
+            const next = reduceProjection(
+              current,
+              action,
+            );
+
+            if (!next) return;
+
+            return {
+              ...next.room,
+              live: withProjectionMetadata(
+                next.room.live,
+                next.cues,
+              ),
+              _originId: this.clientId,
+            };
+          },
+          { applyLocally: false },
+        );
+
+        const value = result.snapshot.val();
+
+        if (
+          !result.committed ||
+          value?.live?._projectionRevision !== revision
+        ) {
+          throw new Error(
+            'Projection could not apply this action. ' +
+            'Check whether the song leader changed the song, ' +
+            'setlist or upcoming item.',
+          );
         }
-        this.songs.ingestLive(liveOnly ? saved : saved.live);
-        // Deliver only the committed attempt's musical cues.
-        for (const cue of cues)
-          this.messages.sendMessage({
-            type: cue.type,
-            content: cue.content,
-            sender: cue.sender,
-            recipients: cue.recipients,
-          });
-      });
+      }
+
+      // The live listener applies committed state and cues.
+      // Do not reapply the transaction result here: a newer
+      // song-leader update may already have arrived.
+
+      if (changedSetlistId && keyChanges.length) {
+        this.queueProjectionKeySave({
+          id: revision,
+          setlistId: changedSetlistId,
+          changes: keyChanges,
+        });
+      }
     })();
-    this.pending.update((n) => n + 1);
+
+    this.pending.update((count) => count + 1);
     this.pendingWrites.add(write);
+    this.pendingLiveWrites.add(write);
+
     try {
       await write;
     } finally {
       this.pendingWrites.delete(write);
-      this.pending.update((n) => n - 1);
+      this.pendingLiveWrites.delete(write);
+      this.pending.update((count) => count - 1);
     }
   }
 
@@ -499,9 +733,7 @@ export class RealtimeSyncService {
   }
 
   async retry(): Promise<void> {
-    if (!this.connected()) {
-      return;
-    }
+    if (!this.connected()) return;
 
     this.updates = {
       ...this.failedUpdates,
@@ -510,16 +742,23 @@ export class RealtimeSyncService {
 
     this.failedUpdates = {};
 
+    const keyJobs = [...this.failedKeySaves.values()];
+    this.failedKeySaves.clear();
+
     this.failed.set(false);
     this.error.set('');
+
+    for (const job of keyJobs) {
+      this.queueProjectionKeySave(job);
+    }
 
     try {
       await this.flush();
     } catch {
-      // The connection strip will display the save error.
+      // The connection strip displays the save error.
     }
   }
-
+  
   // --------------------------------------------------
   // Helpers
   // --------------------------------------------------
@@ -543,4 +782,175 @@ export class RealtimeSyncService {
   private errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
   }
+
+  private receiveProjectionCues(
+    packet: ProjectionCuePacket | null,
+    initialSnapshot = false,
+  ): void {
+    if (!packet?.id) return;
+
+    if (packet.id === this.lastProjectionCueId) {
+      return;
+    }
+
+    this.lastProjectionCueId = packet.id;
+
+    // Opening or refreshing a page restores state without
+    // replaying the last stored cue.
+    if (initialSnapshot) return;
+
+    if (
+      typeof packet.committedAt !== 'number' ||
+      !Number.isFinite(packet.committedAt)
+    ) {
+      return;
+    }
+
+    const localNow = Date.now();
+    const serverNow = localNow + this.serverTimeOffset;
+
+    const age = Math.max(
+      0,
+      serverNow - packet.committedAt,
+    );
+
+    const remaining = 4000 - age;
+
+    if (remaining <= 0) return;
+
+    for (const message of Object.values(packet.messages ?? {})) {
+      this.messages.receiveExternalMessage({
+        ...message,
+
+        // Use local timestamps for the existing cue expiry checks.
+        timestamp: new Date(localNow - age),
+        expiresAt: localNow + remaining,
+      });
+    }
+  }
+
+  private queueProjectionKeySave(
+    job: ProjectionKeySave,
+  ): void {
+    this.pending.update((count) => count + 1);
+
+    const write = this.keySaveTail
+      .then(() => this.saveProjectionKeys(job))
+      .then(() => {
+        this.failedKeySaves.delete(job.id);
+      })
+      .catch((error) => {
+        this.failedKeySaves.set(job.id, job);
+
+        this.zone.run(() => {
+          this.failed.set(true);
+
+          this.error.set(
+            'The live key was delivered, but its saved-setlist ' +
+            `copy failed: ${this.errorMessage(error)}. ` +
+            'Keep this window open and retry.',
+          );
+        });
+      })
+      .finally(() => {
+        this.zone.run(() => {
+          this.pending.update((count) => count - 1);
+          this.pendingWrites.delete(write);
+        });
+      });
+
+    // Keep background key changes ordered, independently
+    // of the projection-navigation queue.
+    this.keySaveTail = write;
+
+    this.pendingWrites.add(write);
+  }
+
+  private async saveProjectionKeys(
+    job: ProjectionKeySave,
+  ): Promise<void> {
+    if (!this.db) {
+      throw new Error('Database connection is unavailable.');
+    }
+
+    const changes = new Map(
+      job.changes.map((change) => [
+        change.entryId,
+        change,
+      ]),
+    );
+
+    await runTransaction(
+      ref(
+        this.db,
+        `${this.path}/setlists/${job.setlistId}`,
+      ),
+      (saved) => {
+        // Allow Firebase to load an uncached value.
+        // A deleted setlist is never recreated.
+        if (saved === null) return null;
+
+        let changed = false;
+
+        const patchSong = (song: any): any => {
+          const change = changes.get(song.entryId);
+
+          if (!change) return song;
+
+          const savedKey =
+            song.liveKey ??
+            song.keys?.[0] ??
+            song.plannedKey;
+
+          // Preserve a key explicitly edited since this
+          // projection operation started.
+          if (savedKey !== change.before) {
+            return song;
+          }
+
+          changed = true;
+
+          return {
+            ...song,
+            liveKey: change.after,
+            keys: [change.after],
+          };
+        };
+
+        let next: any;
+
+        if (Array.isArray(saved.sections)) {
+          const sections = saved.sections.map(
+            (section: any) => ({
+              ...section,
+              songs: (section.songs ?? []).map(patchSong),
+            }),
+          );
+
+          next = {
+            ...saved,
+            sections,
+            songs: sections.flatMap(
+              (section: any) => section.songs,
+            ),
+          };
+        } else {
+          // Compatibility with older flat setlists.
+          next = {
+            ...saved,
+            songs: (saved.songs ?? []).map(patchSong),
+          };
+        }
+
+        if (!changed) return;
+
+        return {
+          ...next,
+          lastUpdated: serverTimestamp(),
+        };
+      },
+      { applyLocally: false },
+    );
+  }
+
 }

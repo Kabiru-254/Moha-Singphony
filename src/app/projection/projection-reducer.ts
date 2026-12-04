@@ -1,82 +1,489 @@
-import { ProjectionOptions, projectionSlides, projectionOptions } from './projection-model';
-import { activeProjectionSelection } from './projection-state';
-import { Message, MessageService, Song, CurrentSongState } from '../services/message.service';
-import { SongService } from '../services/song.service';
+import {
+  ProjectionOptions,
+  projectionSlides,
+  projectionOptions,
+} from './projection-model';
+
+import {
+  activeProjectionSelection,
+} from './projection-state';
+
+import {
+  Message,
+  MessageService,
+  Song,
+  CurrentSongState,
+} from '../services/message.service';
+
+import {
+  SongService,
+  LiveServiceSnapshot,
+  SetlistSong,
+} from '../services/song.service';
+
 export type ProjectionAction = { playbackId: string } & (
-  | { kind: 'select-song'; song: Song; selectionId: string }
-  | { kind: 'follow' }
-  | { kind: 'options'; options: ProjectionOptions }
-  | { kind: 'slide'; slideId: string }
-  | { kind: 'blank'; blank: boolean }
-  | { kind: 'lyrics'; lyrics: string }
-);
-// Pure reducer: transaction retries and local visual previews never emit side effects.
+  | {
+  kind: 'select-song';
+  song: Song;
+  selectionId: string;
+}
+  | {
+  kind: 'follow';
+  leaderPlaybackId: string;
+}
+  | {
+  kind: 'advance';
+  setlistId: string;
+  fromEntryId: string;
+  fromSlideId: string | null;
+  nextEntryId: string;
+  nextPlaybackId: string;
+}
+  | {
+  kind: 'options';
+  options: ProjectionOptions;
+}
+  | {
+  kind: 'slide';
+  slideId: string;
+}
+  | {
+  kind: 'blank';
+  blank: boolean;
+}
+  | {
+  kind: 'lyrics';
+  lyrics: string;
+}
+  );
+
+export function nextProjectionEntry(
+  live: LiveServiceSnapshot,
+): SetlistSong | null {
+  if (!live.setlist.id || !live.activeEntryId) return null;
+
+  const entries = live.setlist.songs;
+
+  if (live.nextOverride) {
+    return entries.find(
+      (entry) => entry.entryId === live.nextOverride,
+    ) ?? null;
+  }
+
+  const index = entries.findIndex(
+    (entry) => entry.entryId === live.activeEntryId,
+  );
+
+  return index >= 0 ? entries[index + 1] ?? null : null;
+}
+
+export function canAdvanceProjection(
+  live: LiveServiceSnapshot,
+): boolean {
+  if (
+    live.ended ||
+    activeProjectionSelection(live) ||
+    !nextProjectionEntry(live)
+  ) {
+    return false;
+  }
+
+  if (live.current.isPrayer) return true;
+
+  const slides = projectionSlides(
+    live.current.song,
+    projectionOptions(live.projectionOptions).layout,
+  );
+
+  // A manually entered song may not have lyrics.
+  if (!slides.length) return true;
+
+  return live.current.projection?.id === slides[slides.length - 1].id;
+}
+
+interface ProjectionResult {
+  room: any;
+  cues: Message[];
+  setlistsChanged: boolean;
+  invitationChanged: boolean;
+}
+
+// Pure calculation. Firebase publishes only the committed result.
 export function reduceProjection(
   room: any,
   action: ProjectionAction,
-): { room: any; cues: Message[] } | null {
+): ProjectionResult | null {
   room = room || {};
+
   const messages = new MessageService();
   const songs = new SongService(messages);
+
   songs.setSetlistsFromRemote(room.setlists ?? {});
-  songs.ingestLive(room.live ? structuredClone(room.live) : null);
+  songs.ingestInvitation(room.invitation ?? null);
+  songs.ingestLive(
+    room.live ? structuredClone(room.live) : null,
+  );
+
   const live = songs.snapshot();
   const selection = activeProjectionSelection(live);
-  if (action.kind === 'select-song') {
-    if ((live.current.playbackId || '') !== action.playbackId || live.ended || live.current.isPrayer ||
-        !action.selectionId || !action.song?.title || !action.song.lyrics || action.song.lyrics.length > 50000) return null;
-    const first = projectionSlides(action.song, projectionOptions(live.projectionOptions).layout)[0];
-    if (!first) return null;
-    const state: CurrentSongState = {
-      song: structuredClone(action.song), playbackId: action.selectionId,
-      currentKey: '', tempo: 0, isPlaying: true, isPrayer: false,
-      projection: { ...first, blank: false }, activeStepId: null, stepInstruction: '',
-    };
-    return { room: { ...room, live: { ...live, projectionSelection: {
-      basePlaybackId: live.current.playbackId || null, state,
-    } } }, cues: [] };
-  }
-  if (action.kind === 'follow') {
-    if (action.playbackId !== (selection?.state.playbackId || live.current.playbackId || '')) return null;
-    return { room: { ...room, live: { ...live, projectionSelection: null } }, cues: [] };
-  }
-  const current = selection?.state || live.current;
-  if (action.kind !== 'options' && (!current.song || current.playbackId !== action.playbackId)) return null;
-  // A separately selected projection song never changes the band or saved arrangements.
-  if (selection) {
-    songs.ingestLive({ ...live, setlist: { id: '', name: '', date: new Date(), sections: [], songs: [] },
-      current, activeEntryId: null, appliedSteps: [], projectionSelection: null });
-  }
-  let lists: any = room.setlists ?? {};
-  songs.setlistsLocal$.subscribe((value) => (lists = value));
+
+  let lists = room.setlists ?? {};
+  let setlistsChanged = false;
+  let invitationChanged = false;
+
   const cues: Message[] = [];
+
+  songs.setlistsLocal$.subscribe((value) => {
+    lists = value;
+    setlistsChanged = true;
+  });
+
+  songs.invitationLocal$.subscribe(() => {
+    invitationChanged = true;
+  });
+
   messages.messagesLocal$.subscribe((cue) => cues.push(cue));
-  const accepted = action.kind === 'options' ? songs.setProjectionOptions(action.options)
-    : action.kind === 'slide' ? songs.projectSlide(action.playbackId, action.slideId)
-    : action.kind === 'blank' ? songs.blankProjection(action.playbackId, action.blank)
-    : songs.setProjectionLyrics(action.playbackId, action.lyrics);
+
+  const finish = (
+    nextLive: LiveServiceSnapshot,
+    independent = false,
+  ): ProjectionResult => ({
+    room: JSON.parse(JSON.stringify({
+      ...room,
+      live: nextLive,
+      ...(!independent && setlistsChanged
+        ? { setlists: lists }
+        : {}),
+      ...(!independent && invitationChanged
+        ? { invitation: songs.invitation$.value }
+        : {}),
+    })),
+    cues: independent ? [] : cues,
+    setlistsChanged: !independent && setlistsChanged,
+    invitationChanged: !independent && invitationChanged,
+  });
+
+  if (action.kind === 'select-song') {
+    if (
+      (live.current.playbackId || '') !== action.playbackId ||
+      live.ended ||
+      live.current.isPrayer ||
+      !action.selectionId ||
+      !action.song?.title ||
+      !action.song.lyrics ||
+      action.song.lyrics.length > 50000
+    ) {
+      return null;
+    }
+
+    const first = projectionSlides(
+      action.song,
+      projectionOptions(live.projectionOptions).layout,
+    )[0];
+
+    if (!first) return null;
+
+    const state: CurrentSongState = {
+      song: structuredClone(action.song),
+      playbackId: action.selectionId,
+      currentKey: '',
+      tempo: 0,
+      isPlaying: true,
+      isPrayer: false,
+      projection: { ...first, blank: false },
+      activeStepId: null,
+      stepInstruction: '',
+    };
+
+    return finish({
+      ...live,
+      projectionSelection: {
+        basePlaybackId: live.current.playbackId || null,
+        state,
+        awaitingLeader: false,
+      },
+    }, true);
+  }
+
+  if (action.kind === 'follow') {
+    const outputPlaybackId =
+      selection?.state.playbackId ||
+      live.current.playbackId ||
+      '';
+
+    if (
+      action.playbackId !== outputPlaybackId ||
+      action.leaderPlaybackId !== (live.current.playbackId || '') ||
+      live.ended ||
+      live.current.isPrayer ||
+      !live.current.song
+    ) {
+      return null;
+    }
+
+    const slides = projectionSlides(
+      live.current.song,
+      projectionOptions(live.projectionOptions).layout,
+    );
+
+    const target =
+      slides.find(
+        (slide) => slide.id === live.current.projection?.id,
+      ) ?? slides[0];
+
+    if (!target) return null;
+
+    songs.projectionSelection$.next(null);
+
+    if (!songs.projectSlide(
+      action.leaderPlaybackId,
+      target.id,
+      !!live.setlist.id,
+    )) {
+      return null;
+    }
+
+    return finish(songs.snapshot());
+  }
+
+  if (action.kind === 'advance') {
+    if (
+      action.playbackId !== (live.current.playbackId || '') ||
+      action.setlistId !== live.setlist.id ||
+      action.fromEntryId !== live.activeEntryId ||
+      action.fromSlideId !== (live.current.projection?.id || null) ||
+      !action.nextPlaybackId ||
+      !canAdvanceProjection(live)
+    ) {
+      return null;
+    }
+
+    const next = nextProjectionEntry(live);
+
+    // Reject a stale Next after the leader changed the upcoming song.
+    if (!next || next.entryId !== action.nextEntryId) {
+      return null;
+    }
+
+    songs.selectEntry(
+      next.entryId,
+      true,
+      action.nextPlaybackId,
+    );
+
+    const started = songs.snapshot();
+
+    if (!started.current.isPrayer && started.current.song) {
+      const first = projectionSlides(
+        started.current.song,
+        projectionOptions(started.projectionOptions).layout,
+      )[0];
+
+      if (first) {
+        songs.projectSlide(
+          action.nextPlaybackId,
+          first.id,
+          true,
+        );
+      }
+    }
+
+    return finish(songs.snapshot());
+  }
+
+  const current = selection?.state || live.current;
+
+  if (
+    action.kind !== 'options' &&
+    (
+      !current.song ||
+      current.playbackId !== action.playbackId
+    )
+  ) {
+    return null;
+  }
+
+  if (selection) {
+    // Independent or held output cannot change the band's arrangement.
+    songs.ingestLive({
+      ...live,
+      setlist: {
+        id: '',
+        name: '',
+        date: new Date(),
+        sections: [],
+        songs: [],
+      },
+      current,
+      activeEntryId: null,
+      appliedSteps: [],
+      projectionSelection: null,
+    });
+  }
+
+  const accepted =
+    action.kind === 'options'
+      ? songs.setProjectionOptions(action.options)
+      : action.kind === 'slide'
+        ? songs.projectSlide(
+          action.playbackId,
+          action.slideId,
+          !selection && !!live.setlist.id,
+        )
+        : action.kind === 'blank'
+          ? songs.blankProjection(
+            action.playbackId,
+            action.blank,
+          )
+          : songs.setProjectionLyrics(
+            action.playbackId,
+            action.lyrics,
+          );
+
   if (!accepted) return null;
+
   const after = songs.snapshot();
-  // Keep the leader's held frame in the chosen layout too, so Follow leader
-  // cannot expose a full stanza through the two-line subtitle renderer.
-  const leaderLive = selection && action.kind === 'options'
-    ? reduceProjection({ ...room, live: { ...live, projectionSelection: null } }, action)!.room.live
-    : live;
-  return {
-    room: JSON.parse(JSON.stringify(selection ? { ...room, live: { ...leaderLive,
-      projectionOptions: after.projectionOptions,
-      projectionSelection: { ...selection, state: after.current },
-    } } : { ...room, live: after, setlists: lists })),
-    cues: selection ? [] : cues,
-  };
+
+  if (!selection) return finish(after);
+
+  let leaderLive = live;
+
+  if (action.kind === 'options') {
+    const updatedLeader = reduceProjection(
+      {
+        ...room,
+        live: { ...live, projectionSelection: null },
+      },
+      action,
+    );
+
+    if (!updatedLeader) return null;
+
+    leaderLive = updatedLeader.room.live;
+  }
+
+  return finish({
+    ...leaderLive,
+    projectionOptions: after.projectionOptions,
+    projectionSelection: {
+      ...selection,
+      state: after.current,
+    },
+  }, true);
 }
 
-// Settings, blanking, independent lyrics, and pages within an already-entered
-// stanza can commit just /live. Stanza changes with musical side effects must
-// still atomically update the room's saved setlist keys.
-export function reduceProjectionLive(live: any, action: ProjectionAction): any | null {
-  if (action.kind === 'lyrics' && !live?.projectionSelection) return null;
-  const next = reduceProjection({ live }, action);
-  if (!next || next.cues.length || Object.keys(next.room.setlists || {}).length) return null;
-  return next.room.live;
+export function reduceProjectionLive(
+  live: any,
+  action: ProjectionAction,
+): any | null {
+  // These operations need room-level state and side effects.
+  if (action.kind === 'advance') return null;
+
+  if (
+    action.kind === 'lyrics' &&
+    !live?.projectionSelection
+  ) {
+    return null;
+  }
+
+  const result = reduceProjection({ live }, action);
+
+  if (
+    !result ||
+    result.cues.length ||
+    result.setlistsChanged ||
+    result.invitationChanged
+  ) {
+    return null;
+  }
+
+  return result.room.live;
+}
+export interface ProjectionKeyChange {
+  entryId: string;
+  before: string;
+  after: string;
+}
+
+export interface ProjectionPerformanceResult {
+  live: LiveServiceSnapshot;
+  cues: Message[];
+  setlistId: string;
+  keyChanges: ProjectionKeyChange[];
+}
+
+/**
+ * Calculate navigation using the active performance only.
+ *
+ * Saved setlists are not needed to navigate the broadcast copy.
+ * Changed keys are returned separately for background persistence.
+ *
+ * Invitation changes and lyric editing retain the existing
+ * room-level transaction.
+ */
+export function reduceProjectionPerformance(
+  live: LiveServiceSnapshot | null,
+  action: ProjectionAction,
+): ProjectionPerformanceResult | null {
+  if (!live) return null;
+
+  if (action.kind === 'lyrics') {
+    return null;
+  }
+
+  const setlist = live.setlist;
+  const setlistId = setlist?.id || '';
+
+  const result = reduceProjection(
+    {
+      live,
+      setlists: setlistId
+        ? { [setlistId]: setlist }
+        : {},
+    },
+    action,
+  );
+
+  if (!result || result.invitationChanged) {
+    return null;
+  }
+
+  const nextLive = result.room.live as LiveServiceSnapshot;
+
+  const entries = (value: SetlistSong[] | undefined) =>
+    new Map(
+      (value ?? []).map((entry) => [entry.entryId, entry]),
+    );
+
+  const beforeEntries = entries(setlist?.songs);
+  const afterEntries = entries(nextLive.setlist?.songs);
+
+  const keyChanges: ProjectionKeyChange[] = [];
+
+  if (
+    setlistId &&
+    nextLive.setlist?.id === setlistId
+  ) {
+    for (const [entryId, after] of afterEntries) {
+      const before = beforeEntries.get(entryId);
+
+      if (
+        before &&
+        before.liveKey !== after.liveKey
+      ) {
+        keyChanges.push({
+          entryId,
+          before: before.liveKey,
+          after: after.liveKey,
+        });
+      }
+    }
+  }
+
+  return {
+    live: nextLive,
+    cues: result.cues,
+    setlistId,
+    keyChanges,
+  };
 }

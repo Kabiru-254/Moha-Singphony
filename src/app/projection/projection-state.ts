@@ -12,3 +12,11 @@ export function activeProjectionSelection(live: LiveServiceSnapshot): Projection
 export function projectionState(live: LiveServiceSnapshot): CurrentSongState {
   return activeProjectionSelection(live)?.state || live.current;
 }
+export interface ProjectionSelection {
+  basePlaybackId: string | null;
+  state: CurrentSongState;
+
+  // Keep the previous output visible until projection accepts
+  // the newly selected song from the leader.
+  awaitingLeader?: boolean;
+}

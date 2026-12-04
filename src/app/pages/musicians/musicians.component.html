@@ -6,95 +6,145 @@
   [class.reinforced]="inbox.urgency() > 1"
 >
   <header>
-    <span>{{
-      currentSongState?.isPrayer
-        ? "Prayer · accompany softly"
-        : currentSongState?.currentSection || "Musicians"
-    }}</span>
+    <span>
+      {{
+        currentSongState?.isPrayer
+          ? 'Prayer · accompany softly'
+          : currentSongState?.currentSection || 'Musicians'
+      }}
+    </span>
+
     <nav>
-      <a routerLink="/role-selection" queryParamsHandling="preserve">Home</a
-      ><button (click)="fullscreen()">Full screen ↗</button>
+      <a
+        routerLink="/role-selection"
+        queryParamsHandling="preserve"
+      >
+        Home
+      </a>
+
+      <button type="button" (click)="fullscreen()">
+        Full screen ↗
+      </button>
     </nav>
   </header>
-  <p *ngIf="fullscreenError" class="fullscreen-error">{{ fullscreenError }}</p>
+
+  <p *ngIf="fullscreenError" class="fullscreen-error">
+    {{ fullscreenError }}
+  </p>
+
   <main
     [class.no-key]="!currentSongState?.currentKey"
     [class.key-only]="!currentSongState?.song"
   >
-    <section class="key-panel" *ngIf="currentSongState?.currentKey">
-      <small>CURRENT KEY</small
-      ><strong>{{ currentSongState?.currentKey }}</strong>
+    <section
+      class="key-panel"
+      *ngIf="currentSongState?.currentKey"
+    >
+      <small>CURRENT KEY</small>
+      <strong>{{ currentSongState?.currentKey }}</strong>
     </section>
+
     <section
       class="song-panel"
       appFitDisplay
       *ngIf="currentSongState?.song as song; else idle"
     >
       <div class="fit-content">
-        <small class="song-reference" *ngIf="song.bookTitle"
-          >{{ song.bookTitle }} · {{ song.songNo }}</small
-        >
+        <small class="song-reference" *ngIf="song.bookTitle">
+          {{ song.bookTitle }} · {{ song.songNo }}
+        </small>
+
         <h1>{{ song.title }}</h1>
-        <p *ngIf="song.notes" class="song-notes">{{ song.notes }}</p>
-        <div class="structure" *ngIf="song.steps?.length; else plainStructure">
-          <span
-            *ngFor="let step of visibleSteps"
-            [class.active]="step.id === currentSongState?.activeStepId"
-            >{{ step.label }}</span
-          >
-        </div>
-        <ng-template #plainStructure
-          ><p class="structure">
-            {{ song.structure.join(" · ") }}
-          </p></ng-template
+
+        <div
+          class="song-direction"
+          *ngIf="currentPosition || sectionDirections"
         >
+          <span
+            class="current-position"
+            *ngIf="currentPosition"
+          >
+            {{ currentPosition }}
+          </span>
+
+          <p
+            class="section-directions"
+            *ngIf="sectionDirections"
+          >
+            {{ sectionDirections }}
+          </p>
+        </div>
+
+        <p *ngIf="generalNotes" class="song-notes">
+          {{ generalNotes }}
+        </p>
       </div>
     </section>
-    <ng-template #idle
-      ><p *ngIf="!currentSongState?.currentKey" class="idle-label">
+
+    <ng-template #idle>
+      <p
+        *ngIf="!currentSongState?.currentKey"
+        class="idle-label"
+      >
         Ready
-      </p></ng-template
-    >
+      </p>
+    </ng-template>
   </main>
+
+  <!-- Temporary cues and service instructions have their own area. -->
   <section
     class="instruction"
     appFitDisplay
     *ngIf="
       inbox.active() ||
       remaining !== null ||
-      currentSongState?.isPrayer ||
-      currentSongState?.stepInstruction
+      currentSongState?.isPrayer
     "
     role="status"
     aria-live="polite"
     aria-atomic="true"
   >
     <div class="fit-content">
-      <ng-container *ngIf="inbox.active() as cue; else direction"
-        ><small
-          >{{ cue.sender.split("_").join(" ")
-          }}<b *ngIf="inbox.urgency() > 1"> · AGAIN</b></small
-        ><strong>{{ inbox.text(cue) }}</strong></ng-container
-      >
-      <ng-template #direction
-        ><strong>{{
-          remaining !== null
-            ? "Play groove at your discretion until done"
-            : currentSongState?.isPrayer
-              ? "Play softly during prayer"
-              : currentSongState?.stepInstruction
-        }}</strong></ng-template
-      >
-      <span *ngIf="remaining !== null">Ending in {{ remaining }} seconds</span>
+      <ng-container *ngIf="inbox.active() as cue; else direction">
+        <small>
+          {{ cue.sender.split('_').join(' ') }}
+
+          <b *ngIf="inbox.urgency() > 1">
+            · {{ inbox.urgency() > 2 ? 'URGENT' : 'AGAIN' }}
+          </b>
+        </small>
+
+        <strong>{{ inbox.text(cue) }}</strong>
+      </ng-container>
+
+      <ng-template #direction>
+        <strong>
+          {{
+            remaining !== null
+              ? 'Play groove at your discretion until done'
+              : currentSongState?.stepInstruction ||
+              'Play softly during prayer'
+          }}
+        </strong>
+      </ng-template>
+
+      <span *ngIf="remaining !== null">
+        Ending in {{ remaining }} seconds
+      </span>
     </div>
   </section>
+
   <footer appFitDisplay *ngIf="nextSong as next">
     <div class="fit-content next-song">
-      <small>{{
-        currentSongState?.isPrayer ? "AFTER PRAYER" : "UP NEXT"
-      }}</small
-      ><strong>{{ next.title }}</strong
-      ><b *ngIf="next.kind !== 'prayer'">{{ next.liveKey }}</b>
+      <small>
+        {{ currentSongState?.isPrayer ? 'AFTER PRAYER' : 'UP NEXT' }}
+      </small>
+
+      <strong>{{ next.title }}</strong>
+
+      <b *ngIf="next.kind !== 'prayer'">
+        {{ next.liveKey }}
+      </b>
     </div>
   </footer>
 </div>

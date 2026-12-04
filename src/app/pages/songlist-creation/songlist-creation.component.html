@@ -326,18 +326,229 @@
             placeholder="e.g. Mellow throughout; piano introduction"
           ></textarea>
         </label>
-        <ng-container *ngIf="editDraft.kind !== 'prayer'"
-          ><h3>Automatic musical directions</h3>
+        <section
+          class="arrangement-editor"
+          *ngIf="
+    editDraft.kind !== 'prayer' &&
+    arrangementBlocks.length
+  "
+        >
+          <div class="arrangement-heading">
+            <div>
+              <h3>Song arrangement</h3>
+              <p>
+                Drag sections into order, duplicate them or remove them.
+              </p>
+            </div>
+
+            <button
+              *ngIf="editDraft.arrangement !== null"
+              type="button"
+              (click)="useAutomaticArrangement()"
+            >
+              Reset order
+            </button>
+          </div>
+
+          <div
+            cdkDropList
+            class="arrangement-stack"
+            [cdkDropListData]="arrangementRows"
+            cdkDropListLockAxis="y"
+            (cdkDropListDropped)="dropArrangement($event)"
+          >
+            <article
+              *ngFor="
+        let entry of arrangementRows;
+        let i = index;
+        trackBy: trackArrangementPart
+      "
+              cdkDrag
+              cdkDragLockAxis="y"
+              [cdkDragData]="entry"
+              [cdkDragStartDelay]="{ touch: 180, mouse: 0 }"
+              class="arrangement-row"
+              [class.expanded]="openArrangementId === entry.id"
+            >
+              <div class="arrangement-row-head">
+                <button
+                  type="button"
+                  cdkDragHandle
+                  class="arrangement-handle"
+                  [attr.aria-label]="
+            'Move ' + arrangementLabel(entry.blockId) +
+            '. Drag, or use up and down arrow keys.'
+          "
+                  title="Drag to reorder; arrow keys also work"
+                  (keydown.arrowup)="
+            $event.preventDefault();
+            moveArrangementPart(i, -1)
+          "
+                  (keydown.arrowdown)="
+            $event.preventDefault();
+            moveArrangementPart(i, 1)
+          "
+                >
+          <span class="material-icons" aria-hidden="true">
+            drag_indicator
+          </span>
+                </button>
+
+                <button
+                  type="button"
+                  class="arrangement-label"
+                  [attr.aria-expanded]="openArrangementId === entry.id"
+                  (click)="toggleArrangementDirections(entry)"
+                >
+                  <strong>{{ arrangementLabel(entry.blockId) }}</strong>
+
+                  <small>
+                    {{
+                      arrangementStep(entry.blockId)?.instruction ||
+                      'Add directions'
+                    }}
+                  </small>
+                </button>
+
+                <div class="arrangement-row-tools">
+                  <button
+                    type="button"
+                    (click)="repeatArrangementPart(i)"
+                    [attr.aria-label]="
+              'Duplicate ' + arrangementLabel(entry.blockId)
+            "
+                  >
+                    Duplicate
+                  </button>
+
+                  <button
+                    type="button"
+                    class="remove-arrangement-part"
+                    (click)="removeArrangementPart(i)"
+                    [attr.aria-label]="
+              'Remove ' + arrangementLabel(entry.blockId) +
+              ' from arrangement'
+            "
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+
+              <div
+                class="arrangement-row-body"
+                *ngIf="openArrangementId === entry.id"
+              >
+                <p class="arrangement-lyrics">
+                  {{ arrangementLyrics(entry.blockId) }}
+                </p>
+
+                <ng-container
+                  *ngIf="arrangementStep(entry.blockId) as step"
+                >
+                  <label>
+                    Musicians’ direction
+
+                    <input
+                      [(ngModel)]="step.instruction"
+                      [ngModelOptions]="{ standalone: true }"
+                      placeholder="Mellow, build, break it down…"
+                    />
+                  </label>
+
+                  <div class="arrangement-key-fields">
+                    <label>
+                      Key action
+
+                      <select
+                        [(ngModel)]="step.keyAction"
+                        [ngModelOptions]="{ standalone: true }"
+                      >
+                        <option value="keep">Keep current key</option>
+                        <option value="set">Set key</option>
+                        <option value="up">Up one semitone, once</option>
+                        <option value="down">Down one semitone, once</option>
+                      </select>
+                    </label>
+
+                    <label *ngIf="step.keyAction === 'set'">
+                      Key
+
+                      <select
+                        [(ngModel)]="step.key"
+                        [ngModelOptions]="{ standalone: true }"
+                      >
+                        <option *ngFor="let key of keys" [value]="key">
+                          {{ key }}
+                        </option>
+                      </select>
+                    </label>
+                  </div>
+                </ng-container>
+              </div>
+            </article>
+          </div>
+
+          <p *ngIf="!arrangementRows.length" class="hint">
+            Add a section below, or reset the order.
+          </p>
+
+          <details class="arrangement-add-menu">
+            <summary>Add a verse or chorus</summary>
+
+            <div>
+              <button
+                *ngFor="let block of arrangementBlocks"
+                type="button"
+                (click)="addArrangementPart(block.id)"
+              >
+                + {{ block.label }}
+              </button>
+            </div>
+          </details>
+
+          <p
+            *ngIf="arrangementError"
+            class="arrangement-error"
+            role="alert"
+          >
+            {{ arrangementError }}
+          </p>
+        </section>
+        <details
+          class="advanced-directions"
+          *ngIf="editDraft.kind !== 'prayer'"
+        >
+          <summary>Whole-song and other directions</summary>
+          <h3>Automatic musical directions</h3>
           <p class="hint">
             Match labels to the lyrics, such as Verse 1 or Chorus. Projection
             entering that section applies its instructions. Use Whole song for
             directions applied when projection starts. Relative changes apply
             once per song visit.
           </p>
-          <article
+          <details
             class="step-editor"
             *ngFor="let step of editDraft.steps; let i = index"
           >
+            <summary>
+              <strong>{{ step.label || 'New section' }}</strong>
+
+              <span>
+      {{
+                  step.instruction || step.keyAction !== 'keep'
+                    ? 'Directions configured'
+                    : 'Add directions'
+                }}
+    </span>
+            </summary>
+
+            <p
+              class="step-lyrics"
+              *ngIf="lyricsForStep(step.label) as lyrics"
+            >
+              {{ lyrics }}
+            </p>
             <div class="actions">
               <b>Step {{ i + 1 }}</b
               ><button
@@ -391,11 +602,11 @@
                 </option>
               </select></label
             >
-          </article>
+          </details>
           <button type="button" (click)="addStep()">
             + Add step
-          </button></ng-container
-        >
+          </button>
+          </details>
         <footer class="actions">
           <button type="button" (click)="cancelSongEdit()">Cancel</button
           ><button class="primary" [disabled]="!editDraft.title.trim()">

@@ -1,8 +1,14 @@
 import { InvitationStatusComponent } from '../invitation-status/invitation-status.component';
 import { CommonModule } from '@angular/common';
 
-import { Component, Input, OnDestroy, OnInit } from '@angular/core';
-
+import {
+  Component,
+  EventEmitter,
+  Input,
+  OnDestroy,
+  OnInit,
+  Output,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { combineLatest, Subscription } from 'rxjs';
@@ -48,6 +54,7 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
   @Input() icon = 'music_note';
   @Input() showServiceContext = true;
   @Input() copySongLeader = true;
+  @Output() customMessageSent = new EventEmitter<void>();
 
   @Input() role: RecipientRole = RecipientRole.SOUND_TEAM;
   @Input() canSetKey = false;
@@ -301,6 +308,7 @@ export class TeamConsoleComponent implements OnInit, OnDestroy {
 
     this.customText = '';
     this.showFeedback('Message sent');
+    this.customMessageSent.emit();
   }
 
   messageText(message: Message): string {

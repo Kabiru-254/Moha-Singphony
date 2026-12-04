@@ -57,6 +57,20 @@
         (ngModelChange)="setQuery($event)"
       />
     </label>
+    <button
+      type="button"
+      class="all-books-toggle"
+      [class.selected]="catalogue.allBooksEnabled()"
+      [attr.aria-pressed]="catalogue.allBooksEnabled()"
+      [disabled]="!catalogue.books().length"
+      (click)="catalogue.toggleAllBooks(); page.set(1)"
+    >
+      {{
+        catalogue.allBooksEnabled()
+          ? 'All songbooks · On'
+          : 'Search all songbooks'
+      }}
+    </button>
   </div>
 
   <div class="scroll-area">
@@ -379,14 +393,21 @@
           </button>
         </details>
 
-        <div class="lyrics">
-          <section *ngFor="let block of blocks()">
-            <h3>{{ block.label }}</h3>
-            <p>{{ block.text }}</p>
-          </section>
+        <details
+          class="lyrics-disclosure"
+          [open]="mode === 'project' || mode === 'browse'"
+        >
+          <summary>View lyrics</summary>
 
-          <p *ngIf="!song.lyrics">No lyrics available.</p>
-        </div>
+          <div class="lyrics">
+            <section *ngFor="let block of blocks()">
+              <h3>{{ block.label }}</h3>
+              <p>{{ block.text }}</p>
+            </section>
+
+            <p *ngIf="!song.lyrics">No lyrics available.</p>
+          </div>
+        </details>
       </aside>
     </div>
   </div>

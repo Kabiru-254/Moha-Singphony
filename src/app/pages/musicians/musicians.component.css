@@ -124,25 +124,7 @@ h1 {
   overflow-wrap: anywhere;
   color: #40563f;
 }
-.structure {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  font-size: calc(clamp(23px, 2.6vw, 43px) * var(--copy-scale, 1));
-  line-height: 1.35;
-  margin: 0;
-  color: #7e8b74;
-}
-.structure span {
-  border-bottom: 3px solid transparent;
-  padding: 3px 0;
-  font-weight: 500;
-}
-.structure .active {
-  border-color: #5f7e53;
-  color: #2e5235;
-  font-weight: 700;
-}
+
 main.no-key {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -285,9 +267,7 @@ footer {
   .song-panel {
     text-align: center;
   }
-  .structure {
-    justify-content: center;
-  }
+
   main.key-only,
   main.no-key {
     grid-template-rows: 1fr;
@@ -305,5 +285,62 @@ footer {
 @media (prefers-reduced-motion: reduce) {
   .cue-active {
     animation: none;
+  }
+}
+
+/* One current section, with its directions prominently displayed. */
+.song-direction {
+  margin: 0 0 calc(22px * var(--copy-scale, 1));
+  padding-left: calc(20px * var(--copy-scale, 1));
+  border-left: 3px solid #a7bb96;
+}
+
+.current-position {
+  display: block;
+  margin-bottom: calc(10px * var(--copy-scale, 1));
+
+  color: #52694a;
+  font-size: calc(
+    clamp(21px, 2.2vw, 36px) * var(--copy-scale, 1)
+  );
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.section-directions {
+  margin: 0;
+
+  color: #253d33;
+  font-size: calc(
+    clamp(30px, 3.5vw, 60px) * var(--copy-scale, 1)
+  );
+  font-weight: 650;
+  line-height: 1.2;
+
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.song-panel .song-notes {
+  margin: 0;
+
+  color: #52614b;
+  font-size: calc(
+    clamp(22px, 2.2vw, 38px) * var(--copy-scale, 1)
+  );
+  line-height: 1.35;
+}
+
+/* Let the fitting directive measure the content at its natural height. */
+.song-panel > .fit-content,
+.instruction > .fit-content,
+footer > .fit-content {
+  flex: none;
+}
+
+@media (max-aspect-ratio: 4/5) {
+  .song-direction {
+    padding-left: 0;
+    border-left: 0;
   }
 }

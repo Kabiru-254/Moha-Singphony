@@ -362,4 +362,39 @@ export class CatalogueService {
         'Wait for the church connection before saving catalogue changes.',
       );
   }
+  readonly allBooksEnabled = computed(() => {
+    const ids = [
+      ...new Set([
+        ...CORE_BOOKS,
+        ...this.books().map((book) => book.bookId),
+      ]),
+    ];
+
+    return (
+      this.books().length > 0 &&
+      ids.every((id) => this.enabledBooks().includes(id))
+    );
+  });
+
+  toggleAllBooks(): void {
+    const next = this.allBooksEnabled()
+      ? [...CORE_BOOKS]
+      : [
+        ...new Set([
+          ...CORE_BOOKS,
+          ...this.books().map((book) => book.bookId),
+        ]),
+      ];
+
+    this.enabledBooks.set(next);
+
+    try {
+      localStorage.setItem(
+        `musify:books:${this.room}`,
+        JSON.stringify(next),
+      );
+    } catch {
+      // Search still works if device preferences cannot be stored.
+    }
+  }
 }

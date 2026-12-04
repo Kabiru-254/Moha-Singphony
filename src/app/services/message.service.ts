@@ -66,6 +66,15 @@ export interface Song {
   steps?: SongStep[];
   kind?: 'song' | 'prayer';
   notes?: string;
+  arrangement?: SongArrangementEntry[] | null;
+}
+
+export interface SongArrangementEntry {
+  // Each occurrence has its own identity, including repeated verses.
+  id: string;
+
+  // References a section returned by parseLyrics().
+  blockId: string;
 }
 
 export interface CurrentSongState {

@@ -40,6 +40,11 @@ export function outputFingerprint(
     outputText(state),
     state.projection?.id || '',
     !!state.projection?.blank,
+    state.song?.title || '',
+    state.song?.songNo ?? '',
+    state.song?.bookTitle || '',
+    state.song?.lyrics || '',
+    state.song?.arrangement ?? null,
     options,
   ]);
   let hash = 2166136261;

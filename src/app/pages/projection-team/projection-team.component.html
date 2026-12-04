@@ -1,4 +1,10 @@
-<section class="projection-desk" *ngIf="vm$ | async as vm">
+<section
+  #projectionControls
+  class="projection-desk"
+  tabindex="-1"
+  aria-label="Projection controls"
+  *ngIf="vm$ | async as vm"
+>
   <header class="desk-heading">
     <div class="projection-title">
       <small>PROJECTION DESK</small>
@@ -17,14 +23,6 @@
       </button>
 
       <div class="projection-secondary">
-        <button
-          *ngIf="vm.independent"
-          type="button"
-          [disabled]="busy"
-          (click)="followLeader()"
-        >
-          Follow song leader
-        </button>
 
         <details class="projection-more">
           <summary>More</summary>
@@ -42,6 +40,41 @@
       </div>
     </div>
   </header>
+  <section
+    class="leader-song-ready"
+    *ngIf="vm.leaderSongReady"
+  >
+    <div>
+      <small>FROM SONG LEADER</small>
+      <strong>{{ vm.leaderCurrent.song?.title }}</strong>
+      <span *ngIf="!vm.leaderHasLyrics">
+      No lyrics available for this song.
+    </span>
+    </div>
+
+    <div class="ready-actions">
+      <button
+        type="button"
+        class="primary"
+        (click)="followLeader()"
+        [disabled]="
+        busy ||
+        !realtime.canSend ||
+        !vm.leaderHasLyrics
+      "
+      >
+        Project song
+      </button>
+
+      <button
+        type="button"
+        (click)="projectCatalogueSong()"
+        [disabled]="busy || !realtime.canSend"
+      >
+        Find another
+      </button>
+    </div>
+  </section>
   <div
     #presenter
     class="local-presentation"
@@ -49,10 +82,17 @@
   >
     <app-lyric-canvas
       [text]="vm.text"
+      [state]="vm.current"
       [options]="vm.options"
     ></app-lyric-canvas>
   </div>
-  <p *ngIf="vm.independent" class="setup-note">Projecting a catalogue song · the leader’s key and setlist are unchanged. The next leader song resumes following automatically.</p>
+  <p *ngIf="vm.independent" class="setup-note">
+    Independent projection. The musicians’ song and key are unchanged.
+  </p>
+
+  <p *ngIf="vm.waitingLeader" class="setup-note">
+    The previous output remains visible until you project the song above.
+  </p>
   <details class="output-settings">
   <summary>Display settings</summary>
 
@@ -166,9 +206,10 @@
       ></textarea>
     </label>
     <p>
-      Separate sections with a blank line and label the chorus. Saving blanks
-      the output. Setlist arrangements retain these lyrics; catalogue text stays
-      unchanged.
+      Separate sections with a blank line and label the chorus.
+      Saving blanks the output. Changing lyrics restores automatic
+      verse/chorus order; configure a custom order again in the setlist.
+      Catalogue text stays unchanged.
     </p>
     <button
       class="primary"
@@ -198,6 +239,7 @@
       >
         <app-lyric-canvas
           [text]="vm.text"
+          [state]="vm.current"
           [options]="vm.options"
           [identifyRoom]="
             display.receipt()?.identifying && display.hasWindow
@@ -206,56 +248,52 @@
           "
         ></app-lyric-canvas>
       </div>
-      <p class="setup-note" aria-live="polite">
-        {{
-          !vm.current.song
-            ? "No song selected"
-            : vm.current.isPrayer
-              ? "Prayer · lyrics hidden"
-              : !vm.slides.length
-                ? "No lyrics available"
-                : vm.current.projection?.blank
-                  ? "Lyrics hidden · position retained"
-                  : !vm.current.projection
-                    ? "Ready · press Start lyrics"
-                    : vm.current.projection.label +
-                      (vm.current.projection.parts > 1
-                        ? " · page " +
-                          vm.current.projection.part +
-                          "/" +
-                          vm.current.projection.parts
-                        : "")
-        }}
+      <p class="setup-note">
+        ← / →: previous / next.
+        1–9: jump to verse.
+        C: chorus.
+        B: hide/show.
+        Shortcuts pause while typing.
       </p>
       <div class="transport">
         <button
+          type="button"
           (click)="move(-1)"
           [disabled]="
-            !realtime.canSend ||
-            vm.current.isPrayer ||
-            index(vm.slides) <= 0
-          "
-          aria-label="Previous slide"
+      !realtime.canSend ||
+      vm.current.isPrayer ||
+      index(vm.slides) <= 0
+    "
         >
-          ← Previous</button
-        ><span>{{
-          index(vm.slides) >= 0
-            ? index(vm.slides) + 1 + " / " + vm.slides.length
-            : "Not projecting"
-        }}</span
-        ><button
+          ← Previous
+        </button>
+
+        <span>
+    {{
+            vm.current.isPrayer
+              ? 'Prayer'
+              : index(vm.slides) >= 0
+                ? index(vm.slides) + 1 + ' / ' + vm.slides.length
+                : 'Ready'
+          }}
+  </span>
+
+        <button
+          type="button"
           class="primary"
           (click)="move(1)"
-          [disabled]="
-            !realtime.canSend ||
-            vm.current.isPrayer ||
-            !vm.current.playbackId ||
-            index(vm.slides) >= vm.slides.length - 1
-          "
+          [disabled]="!control.canMoveNext"
         >
-          {{ index(vm.slides) < 0 ? "Start lyrics" : "Next →" }}
+          {{ control.nextLabel }}
         </button>
       </div>
+      <p
+        class="setup-note"
+        *ngIf="vm.current.isPrayer"
+      >
+        Prayer is active. The musicians have the prayer directions
+        and accompaniment key. Start the next song when ready.
+      </p>
       <button
         class="blank-button"
         (click)="blank()"
@@ -263,11 +301,7 @@
       >
         {{ vm.current.projection?.blank ? "Show lyrics" : "Hide lyrics" }}
       </button>
-      <p class="setup-note">
-        ← / → or Page Up / Down: previous / next. Space: next. B: hide/show.
-        Shortcuts pause while typing. Chorus follows each
-        verse; only entering or repeating a stanza sends musical instructions.
-      </p>
+
     </section>
     <section class="slide-list" aria-label="Projection slides">
       <p *ngIf="!vm.slides.length">
@@ -487,4 +521,5 @@
   [showServiceContext]="false"
   [copySongLeader]="false"
   [allowedRecipients]="allowedRecipients"
+  (customMessageSent)="focusProjectionControls()"
 ></app-team-console>

@@ -1,10 +1,25 @@
-import { Component, Input } from '@angular/core';
+import {
+  Component,
+  Input,
+  OnChanges,
+} from '@angular/core';
+
 import { CommonModule } from '@angular/common';
-import { FitDisplayDirective } from '../shared/directives/fit-display.directive';
+
+import {
+  FitDisplayDirective,
+} from '../shared/directives/fit-display.directive';
+
+import {
+  CurrentSongState,
+} from '../services/message.service';
+
 import {
   DEFAULT_PROJECTION,
   OUTPUT_BACKGROUNDS,
   ProjectionOptions,
+  ProjectionProgress,
+  projectionProgress,
   subtitleWidth,
 } from './projection-model';
 
@@ -12,131 +27,317 @@ import {
   selector: 'app-lyric-canvas',
   standalone: true,
   imports: [CommonModule, FitDisplayDirective],
-  template: `<div class="surface" [style.background]="background" [style.--lyric-ink]="options.background === 'light' ? '#000' : '#fff'">
-    <div class="canvas">
-      <svg style="--lyric-ink: #fff" *ngIf="identifyRoom; else lyricContent" viewBox="0 0 1920 1080">
-        <rect
-          width="1920"
-          height="1080"
-          fill="#173c31"
-          stroke="#d8bd67"
-          stroke-width="48"
-        />
-        <text x="960" y="340" text-anchor="middle" font-size="40">
-          OUTPUT TEST
-        </text>
-        <text x="960" y="530" text-anchor="middle" font-size="110">
-          Musify lyrics
-        </text>
-        <text x="960" y="660" text-anchor="middle" font-size="50">
-          {{ identifyRoom }}
-        </text>
-        <text x="960" y="800" text-anchor="middle" font-size="35">
-          Confirm this input with the technical team.
-        </text>
-      </svg>
-      <ng-template #lyricContent>
+  template: `
+    <div
+      class="surface"
+      [style.background]="background"
+      [style.--lyric-ink]="
+        options.background === 'light' ? '#000' : '#fff'
+      "
+    >
+      <div class="canvas">
         <svg
-          *ngIf="options.layout === 'subtitles'; else full"
+          style="--lyric-ink: #fff"
+          *ngIf="identifyRoom; else lyricContent"
           viewBox="0 0 1920 1080"
-          aria-label="Projected lyrics"
         >
+          <rect
+            width="1920"
+            height="1080"
+            fill="#173c31"
+            stroke="#d8bd67"
+            stroke-width="48"
+          />
+
           <text
-            *ngFor="let line of lines; let i = index"
             x="960"
-            [attr.y]="994 - (lines.length - 1 - i) * 76"
+            y="340"
             text-anchor="middle"
-            [attr.font-size]="fontSize"
-            [textContent]="line"
-          ></text>
+            font-size="40"
+          >
+            OUTPUT TEST
+          </text>
+
+          <text
+            x="960"
+            y="530"
+            text-anchor="middle"
+            font-size="110"
+          >
+            Musify lyrics
+          </text>
+
+          <text
+            x="960"
+            y="660"
+            text-anchor="middle"
+            font-size="50"
+          >
+            {{ identifyRoom }}
+          </text>
+
+          <text
+            x="960"
+            y="800"
+            text-anchor="middle"
+            font-size="35"
+          >
+            Confirm this input with the technical team.
+          </text>
         </svg>
-        <ng-template #full
-          ><main appFitDisplay>
-            <div class="fit-content">
-              <p *ngIf="text" [textContent]="text"></p>
-            </div></main
-        ></ng-template>
-      </ng-template>
+
+        <ng-template #lyricContent>
+          <svg
+            *ngIf="options.layout === 'subtitles'; else full"
+            viewBox="0 0 1920 1080"
+            aria-label="Projected lyrics"
+          >
+            <text
+              *ngFor="let line of lines; let i = index"
+              x="960"
+              [attr.y]="994 - (lines.length - 1 - i) * 76"
+              text-anchor="middle"
+              [attr.font-size]="fontSize"
+              [textContent]="line"
+            ></text>
+          </svg>
+
+          <ng-template #full>
+            <div class="full-output">
+              <header
+                *ngIf="text && state?.song"
+                appFitDisplay
+                class="song-heading"
+              >
+                <div class="fit-content">
+                  <h1>{{ state?.song?.title }}</h1>
+                </div>
+              </header>
+
+              <main appFitDisplay>
+                <div class="fit-content">
+                  <p *ngIf="text" [textContent]="text"></p>
+                </div>
+              </main>
+
+              <footer *ngIf="text && state?.song">
+                <span class="song-reference">
+                  {{ songReference }}
+                </span>
+
+                <span
+                  class="position-indicator"
+                  [attr.aria-label]="progress.navigationLabel"
+                >
+                  {{ progress.indicator }}
+                </span>
+              </footer>
+            </div>
+          </ng-template>
+        </ng-template>
+      </div>
     </div>
-  </div>`,
-  styles: [
-    `
-      :host {
-        display: block;
-        width: 100%;
-        height: 100%;
-        container-type: size;
-        color: var(--lyric-ink, #fff);
-      }
-      .surface {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        overflow: hidden;
-      }
-      .canvas {
-        width: min(100cqw, 177.77778cqh);
-        height: min(100cqh, 56.25cqw);
-        container-type: size;
-        flex: none;
-      }
-      svg {
-        width: 100%;
-        height: 100%;
-        display: block;
-      }
-      text {
-        fill: var(--lyric-ink, #fff);
-        font-family: 'Musify Subtitles';
-        font-weight: 400;
-        font-kerning: none;
-        font-variant-ligatures: none;
-        white-space: pre;
-      }
-      main {
-        width: 100%;
-        height: 100%;
-        box-sizing: border-box;
-        padding: 5cqh 30cqw 5cqh 5cqw;
-        display: flex;
-        align-items: center;
-        overflow: hidden;
-      }
-      .fit-content {
-        width: 100%;
-        min-width: 0;
-        flex: none;
-        text-align: left;
-      }
-      p {
-        margin: 0;
-        color: var(--lyric-ink, #fff);
-        font-family: Arial, Helvetica, sans-serif;
-        font-size: calc(6.4cqw * var(--copy-scale, 1));
-        font-weight: 600;
-        line-height: 1.22;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-      }
-    `,
-  ],
+  `,
+  styles: [`
+    :host {
+      display: block;
+      width: 100%;
+      height: 100%;
+      container-type: size;
+      color: var(--lyric-ink, #fff);
+    }
+
+    .surface {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .canvas {
+      position: relative;
+      width: min(100cqw, 177.77778cqh);
+      height: min(100cqh, 56.25cqw);
+      container-type: size;
+      flex: none;
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    text {
+      fill: var(--lyric-ink, #fff);
+      font-family: 'Musify Subtitles';
+      font-weight: 400;
+      font-kerning: none;
+      font-variant-ligatures: none;
+      white-space: pre;
+    }
+
+    .full-output {
+      position: absolute;
+      inset: 0;
+      color: var(--lyric-ink, #fff);
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    .song-heading {
+      position: absolute;
+      top: 4cqh;
+      left: 5cqw;
+      right: 5cqw;
+      height: 7cqh;
+
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: calc(2.5cqw * var(--copy-scale, 1));
+      font-weight: 600;
+      line-height: 1.15;
+      overflow-wrap: anywhere;
+    }
+
+    main {
+      position: absolute;
+      top: 14cqh;
+      bottom: 12cqh;
+      left: 5cqw;
+      right: 36cqw;
+
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+
+    .fit-content {
+      width: 100%;
+      min-width: 0;
+      flex: none;
+      text-align: left;
+    }
+
+    main p {
+      margin: 0;
+      color: inherit;
+      font-size: calc(6.4cqw * var(--copy-scale, 1));
+      font-weight: 600;
+      line-height: 1.22;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    footer {
+      position: absolute;
+      bottom: 4cqh;
+      left: 5cqw;
+      right: 5cqw;
+
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 3cqw;
+
+      min-height: 4cqh;
+      font-size: 1.9cqw;
+      line-height: 1.2;
+    }
+
+    .song-reference {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .position-indicator {
+      flex-shrink: 0;
+      white-space: nowrap;
+      font-size: 2.5cqw;
+      letter-spacing: 0.18em;
+    }
+    /* Explicit colours prevent the application's global typography
+   from overriding the projection output. */
+    .full-output .song-heading h1,
+    .full-output .song-reference,
+    .full-output .position-indicator {
+      color: var(--lyric-ink, #fff);
+      opacity: 1;
+    }
+
+    .full-output .song-heading h1 {
+      font-size: calc(3.2cqw * var(--copy-scale, 1));
+      font-weight: 700;
+      line-height: 1.12;
+    }
+
+    .full-output .song-reference {
+      font-size: 2.3cqw;
+      font-weight: 650;
+      line-height: 1.2;
+    }
+
+    .full-output .position-indicator {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 3.2cqw;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: 0.12em;
+    }
+  `],
 })
-export class LyricCanvasComponent {
+export class LyricCanvasComponent implements OnChanges {
   @Input() text = '';
   @Input() identifyRoom = '';
+  @Input() state: CurrentSongState | null = null;
   @Input() options: ProjectionOptions = DEFAULT_PROJECTION;
-  get background() {
+
+  progress: ProjectionProgress = {
+    position: '',
+    indicator: '',
+    navigationLabel: '',
+  };
+
+  ngOnChanges(): void {
+    this.progress = projectionProgress(
+      this.state?.song ?? null,
+      this.state?.projection,
+      this.options.layout,
+    );
+  }
+
+  get background(): string {
     return OUTPUT_BACKGROUNDS[this.options.background];
   }
-  get lines() {
+
+  get songReference(): string {
+    const song = this.state?.song;
+    if (!song) return '';
+
+    return [
+      song.songNo !== undefined && song.songNo !== null
+        ? `No. ${song.songNo}`
+        : '',
+      song.bookTitle || '',
+    ].filter(Boolean).join(' · ');
+  }
+
+  get lines(): string[] {
     return this.text ? this.text.split('\n') : [];
   }
-  get fontSize() {
+
+  get fontSize(): number {
     return Math.min(
       60,
-      (60 * 1728) / Math.max(1, ...this.lines.map(subtitleWidth)),
+      (60 * 1728) /
+      Math.max(1, ...this.lines.map(subtitleWidth)),
     );
   }
 }
