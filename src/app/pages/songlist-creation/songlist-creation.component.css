@@ -894,3 +894,875 @@ details.step-editor {
     transition: none;
   }
 }
+
+/* Setlist and arrangement mobile refinement */
+:host {
+  display: block;
+  min-width: 0;
+}
+
+button,
+summary,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+summary {
+  touch-action: manipulation;
+}
+
+button,
+input,
+select,
+textarea {
+  min-width: 0;
+}
+
+.material-icons {
+  color: inherit;
+}
+
+summary:focus-visible,
+a:focus-visible {
+  outline: 2px solid #78936b;
+  outline-offset: 3px;
+}
+
+.leader-profile-toggle {
+  border-bottom: 1px solid #dce4d6;
+  background: #f1f4eb;
+}
+
+.leader-profile-toggle > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 9px 28px;
+  color: #526747;
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.leader-profile-toggle > summary span {
+  color: inherit;
+}
+
+.leader-profile-toggle strong {
+  color: #253d33;
+}
+
+.leader-profile-toggle > summary > span:last-child {
+  flex-shrink: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.page-header {
+  gap: 14px;
+}
+
+.page-header h1 {
+  margin: 5px 0 0;
+}
+
+.page-header > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 7px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #d1ddc8;
+  border-radius: 7px;
+  background: #fffefb;
+  font-size: 13px;
+}
+
+/* Saved setlists */
+.new-setlist {
+  margin-bottom: 22px;
+  border: 1px solid #d5dfcd;
+  border-radius: 8px;
+  background: #fffefb;
+}
+
+.new-setlist > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 12px 15px;
+  color: #355d49;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+
+.sidebar .new-setlist form {
+  margin: 0;
+  padding: 4px 15px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.new-setlist form input,
+.new-setlist form select {
+  font-size: 16px;
+}
+
+.list-row .delete-list {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+}
+
+.list-row .list-option strong {
+  overflow-wrap: anywhere;
+}
+
+/* Editor metadata and main actions */
+.editor-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.live-badge,
+.draft-badge {
+  padding: 5px 9px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.live-badge {
+  background: #e5efdf;
+  color: #355c39;
+}
+
+.draft-badge {
+  background: #f0f1e9;
+  color: #63705b;
+}
+
+.item-count {
+  color: #65755d;
+  font-size: 12px;
+}
+
+.editor-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.editor-actions > button {
+  min-height: 46px;
+}
+
+.setlist-menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.setlist-menu > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  min-height: 46px;
+  border: 1px solid #cbd5c3;
+  border-radius: 7px;
+  background: #fffefb;
+  color: #355d49;
+  cursor: pointer;
+  list-style: none;
+}
+
+.setlist-menu-content {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 90;
+  width: min(270px, calc(100vw - 32px));
+  padding: 6px;
+  border: 1px solid #d5dfcd;
+  border-radius: 7px;
+  background: #fffefb;
+  box-shadow: 0 10px 30px #253d3320;
+}
+
+.setlist-menu-content button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  font-size: 14px;
+}
+
+.setlist-menu-content button:hover:not(:disabled) {
+  background: #eef3e8;
+}
+
+.setlist-menu-content small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* Section and song options */
+.section-head {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding-bottom: 12px;
+}
+
+.section-head input {
+  width: 100%;
+  min-width: 0;
+}
+
+.section-settings {
+  margin-top: 4px;
+}
+
+.section-settings > summary,
+.item-options > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: #5c7251;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.section-settings > summary::after,
+.item-options > summary::after {
+  content: '⌄';
+  margin-left: 8px;
+}
+
+.section-settings[open] > summary::after,
+.item-options[open] > summary::after {
+  content: '⌃';
+}
+
+.section-settings-body,
+.item-options-body {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #dfe6d7;
+  border-radius: 6px;
+  background: #f5f7ef;
+}
+
+.section-move-actions,
+.item-move-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.section-move-actions button,
+.item-move-actions button {
+  min-height: 44px;
+  font-size: 12px;
+}
+
+.row-actions {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.row-actions > .edit-item-button {
+  min-height: 44px;
+  font-size: 12px;
+  color: #355d49;
+}
+
+.item-options {
+  flex: 1;
+  min-width: 130px;
+}
+
+.item-options > summary {
+  justify-content: flex-end;
+}
+
+.item-options[open] {
+  flex-basis: 100%;
+}
+
+.row-actions .item-options select {
+  width: 100%;
+  margin: 0;
+}
+
+.song-copy small,
+.song-copy span {
+  overflow-wrap: anywhere;
+}
+
+.section-add-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+}
+
+.section-add-actions button {
+  min-height: 44px;
+  font-size: 13px;
+}
+
+/* Arrangement modal: only its body scrolls */
+.edit-backdrop {
+  z-index: 1000;
+}
+
+.edit-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  height: 100dvh;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #fffef9;
+}
+
+.edit-panel > .edit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  gap: 16px;
+  padding: 18px 22px;
+  border-bottom: 1px solid #dce4d6;
+  background: #fffefb;
+}
+
+.edit-header > div {
+  min-width: 0;
+}
+
+.edit-header small {
+  display: block;
+  color: #7c6947;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+
+.edit-header h2 {
+  margin: 5px 0 0;
+  color: #253d33;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.edit-header > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  padding: 0;
+  border-radius: 6px;
+}
+
+.edit-panel > .edit-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 0;
+  margin: 0;
+}
+
+.edit-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 22px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-padding-block: 16px;
+}
+
+.edit-body > label {
+  margin-bottom: 16px;
+}
+
+.edit-body input,
+.edit-body select,
+.edit-body textarea {
+  min-height: 46px;
+  font-size: 16px;
+}
+
+.edit-body textarea {
+  resize: vertical;
+}
+
+.edit-footer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 22px;
+  border-top: 1px solid #dce4d6;
+  background: #fffefb;
+  box-shadow: 0 -6px 20px #253d3306;
+}
+
+.edit-footer button {
+  min-height: 46px;
+  font-size: 14px;
+}
+
+.editor-connection-notice {
+  grid-column: 1 / -1;
+  color: #8b4f32;
+  font-size: 12px;
+}
+
+/* Arrangement rows */
+.arrangement-heading {
+  align-items: center;
+  gap: 10px;
+}
+
+.arrangement-heading h3 {
+  font-size: 17px;
+}
+
+.arrangement-heading > button {
+  min-height: 44px;
+  font-size: 12px;
+}
+
+.arrangement-row-head {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 6px 10px;
+  padding: 10px;
+}
+
+.arrangement-handle {
+  width: 44px;
+  min-height: 44px;
+  touch-action: none;
+}
+
+.arrangement-label {
+  min-height: 44px;
+}
+
+.arrangement-label strong {
+  line-height: 1.4;
+}
+
+.arrangement-position {
+  margin-right: 5px;
+  color: #7c896f;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.arrangement-row-tools {
+  grid-column: 2;
+  display: flex;
+  justify-content: flex-start;
+  gap: 6px;
+  width: auto;
+  padding: 0;
+  flex-wrap: wrap;
+}
+
+.arrangement-row-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.arrangement-row-tools .material-icons {
+  font-size: 18px;
+}
+
+.arrangement-row-tools button:disabled {
+  opacity: 0.35;
+}
+
+.arrangement-row-body {
+  padding: 15px;
+}
+
+.arrangement-lyric-preview > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: #5d7352;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.arrangement-lyrics {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.arrangement-add-menu > summary,
+.advanced-directions > summary {
+  min-height: 44px;
+  line-height: 1.5;
+}
+
+.arrangement-add-menu > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.arrangement-add-menu button {
+  min-height: 44px;
+  font-size: 13px;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Setlist list/editor switch already uses this breakpoint. */
+@media (max-width: 900px) {
+  .setlists-page {
+    padding: 16px 12px;
+  }
+
+  .workspace.editor-open main {
+    padding-bottom: calc(100px + env(safe-area-inset-bottom));
+  }
+
+  .editor-actions {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 80;
+
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr) 46px;
+    gap: 8px;
+
+    margin: 0;
+    padding:
+      12px
+      14px
+      calc(12px + env(safe-area-inset-bottom));
+
+    border-top: 1px solid #d7e1ce;
+    background: #fffefb;
+    box-shadow: 0 -8px 24px #253d330a;
+  }
+
+  .editor-actions button {
+    min-height: 46px;
+    padding: 10px 8px;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
+  .setlist-menu {
+    margin: 0;
+  }
+
+  .setlist-menu-content {
+    top: auto;
+    bottom: calc(100% + 10px);
+  }
+
+  .back-to-lists {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-bottom: 12px;
+    border: 0;
+    background: transparent;
+    color: #45633d;
+    padding: 8px 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .leader-profile-toggle > summary {
+    padding-inline: 14px;
+  }
+
+  .page-header {
+    align-items: center;
+    margin-bottom: 18px;
+  }
+
+  .page-header h1 {
+    font-size: 25px;
+  }
+
+  .page-header small {
+    font-size: 10px;
+  }
+
+  .page-header > a {
+    padding: 9px 10px;
+    font-size: 12px;
+  }
+
+  .editor-head,
+  .section-card {
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 14px;
+  }
+
+  .details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .details input,
+  .section-head input,
+  .section-settings select,
+  .item-options select,
+  .quick-add input,
+  .quick-add select,
+  .add-section input,
+  .template-save input {
+    font-size: 16px;
+  }
+
+  .section-head input {
+    font-size: 17px;
+    padding: 9px 10px;
+  }
+
+  .section-head > .number {
+    border-radius: 6px;
+  }
+
+  .song-row {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 16px 0;
+  }
+
+  .song-copy strong {
+    font-size: 15px;
+  }
+
+  .song-copy small,
+  .song-copy span {
+    font-size: 12px;
+  }
+
+  .key {
+    padding: 6px 8px;
+    font-size: 12px;
+    border-radius: 5px;
+  }
+
+  .row-actions {
+    gap: 6px;
+  }
+
+  .item-options {
+    min-width: 110px;
+  }
+
+  .section-move-actions,
+  .item-move-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+
+  .section-move-actions .danger,
+  .item-move-actions .danger {
+    grid-column: 1 / -1;
+  }
+
+  .section-add-actions {
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+
+  .section-add-actions > .primary {
+    grid-column: 1 / -1;
+  }
+
+  .quick-add {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 88px;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 7px;
+  }
+
+  .quick-add > button {
+    grid-column: 1 / -1;
+    min-height: 44px;
+  }
+
+  .add-section,
+  .template-save form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .template-save {
+    padding: 14px;
+    border-radius: 8px;
+  }
+
+  .template-save summary {
+    min-height: 44px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .hint,
+  .template-save p {
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .edit-panel {
+    width: 100%;
+    max-width: none;
+    box-shadow: none;
+  }
+
+  .edit-panel > .edit-header {
+    padding:
+      calc(12px + env(safe-area-inset-top))
+      14px
+      12px;
+  }
+
+  .edit-header h2 {
+    font-size: 18px;
+  }
+
+  .edit-body {
+    padding: 16px 12px;
+  }
+
+  .edit-footer {
+    padding:
+      12px
+      14px
+      calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .arrangement-heading {
+    align-items: flex-start;
+  }
+
+  .arrangement-heading > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .arrangement-heading > button {
+    flex-shrink: 0;
+    padding: 8px;
+    font-size: 11px;
+  }
+
+  .arrangement-heading p {
+    font-size: 12px;
+  }
+
+  .arrangement-stack {
+    gap: 9px;
+  }
+
+  .arrangement-row-head {
+    gap: 4px 7px;
+    padding: 8px;
+  }
+
+  .arrangement-row-tools {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 0;
+    width: 100%;
+  }
+
+  .arrangement-row-tools .tool-caption {
+    display: none;
+  }
+
+  .arrangement-row-tools button {
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  .arrangement-row-body {
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .arrangement-key-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .step-editor > summary {
+    flex-wrap: wrap;
+    gap: 7px;
+    padding: 12px;
+  }
+
+  .step-editor > summary > span {
+    margin-left: 0;
+    font-size: 11px;
+  }
+
+  .step-editor > label,
+  .step-editor > .actions,
+  .step-editor > .step-lyrics {
+    margin: 12px;
+  }
+}

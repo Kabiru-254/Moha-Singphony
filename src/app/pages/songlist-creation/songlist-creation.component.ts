@@ -22,6 +22,9 @@ import {
   moveItemInArray,
 } from '@angular/cdk/drag-drop';
 import { RealtimeSyncService } from '../../services/realtime-sync.service';
+import { inject } from '@angular/core';
+import { Overlay } from '@angular/cdk/overlay';
+import { ScrollingModule } from '@angular/cdk/scrolling';
 
 import {
   MUSICAL_KEYS,
@@ -51,7 +54,8 @@ interface SongForm {
     FormsModule,
     RouterLink,
     LeaderProfileComponent,
-    DragDropModule
+    DragDropModule,
+    ScrollingModule
   ],
   templateUrl: './songlist-creation.component.html',
   styleUrl: './songlist-creation.component.css',
@@ -81,6 +85,8 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
   saving = false;
 
   private readonly subscriptions = new Subscription();
+  private readonly editorScrollLock =
+    inject(Overlay).scrollStrategies.block();
 
   constructor(
     public catalogue: CatalogueService,
@@ -115,6 +121,7 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.subscriptions.unsubscribe();
+    this.editorScrollLock.disable();
   }
 
   get editingLiveEntry(): boolean {
@@ -406,6 +413,7 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
     }));
 
     this.openArrangementId = null;
+    this.editorScrollLock.enable();
   }
 
   saveSongEdit(): void {
@@ -472,12 +480,18 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
         : {}),
     });
 
-    this.editingEntry = null;
-    this.notice = '';
+    this.cancelSongEdit();
+
+    this.notice =
+      this.broadcastId === this.active.id
+        ? 'Arrangement saved. Apply live changes to update the broadcast.'
+        : 'Arrangement saved.';
   }
 
   cancelSongEdit(): void {
     this.editingEntry = null;
+    this.openArrangementId = null;
+    this.editorScrollLock.disable();
   }
 
   removeSong(entryId: string): void {
@@ -756,7 +770,7 @@ export class SonglistCreationComponent implements OnInit, OnDestroy {
       (block) => block.id === blockId,
     )?.text || '';
   }
-  
+
   trackArrangementPart(
     _index: number,
     entry: SongArrangementEntry,

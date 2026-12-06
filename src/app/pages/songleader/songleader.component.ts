@@ -19,6 +19,8 @@ import {
   MessageType,
   RecipientRole,
 } from '../../services/message.service';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { inject } from '@angular/core';
 
 import { RealtimeSyncService } from '../../services/realtime-sync.service';
 
@@ -47,6 +49,8 @@ import { ProjectionShareComponent } from '../../shared/projection-share/projecti
 export class SongleaderComponent implements OnInit, OnDestroy {
   readonly keys = [...MUSICAL_KEYS];
   catalogueNotice = '';
+  private readonly breakpoints = inject(BreakpointObserver);
+  mobileView = this.breakpoints.isMatched('(max-width: 700px)');
   async chooseCatalogueSong(): Promise<void> {
     await this.picker.open('live', async (selected) => {
       if (!this.realtime.canSend)
@@ -148,6 +152,13 @@ export class SongleaderComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    this.subscriptions.add(
+      this.breakpoints.observe('(max-width: 700px)').subscribe(
+        ({ matches }) => {
+          this.mobileView = matches;
+        },
+      ),
+    );
     this.watchLiveState();
     this.watchIncomingMessages();
 
