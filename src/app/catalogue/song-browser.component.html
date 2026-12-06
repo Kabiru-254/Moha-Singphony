@@ -46,33 +46,51 @@
 
   <div class="search-controls">
     <label class="search-field">
-      <span class="material-icons" aria-hidden="true">search</span>
-
       <input
         type="search"
-        aria-label="Search by song number, title or lyrics"
-        placeholder="Song title, number or lyrics…"
+        aria-label="Search by song title, number or lyrics"
+        placeholder="Title, number or lyrics…"
         autocomplete="off"
         [ngModel]="query()"
         (ngModelChange)="setQuery($event)"
       />
-    </label>
-    <button
-      type="button"
-      class="all-books-toggle"
-      [class.selected]="catalogue.allBooksEnabled()"
-      [attr.aria-pressed]="catalogue.allBooksEnabled()"
-      [disabled]="!catalogue.books().length"
-      (click)="catalogue.toggleAllBooks(); page.set(1)"
-    >
-      {{
-        catalogue.allBooksEnabled()
-          ? 'All songbooks · On'
-          : 'Search all songbooks'
-      }}
-    </button>
-  </div>
 
+      <span
+        class="material-icons"
+        aria-hidden="true"
+      >
+      search
+    </span>
+    </label>
+
+    <label class="all-books-switch">
+    <span class="switch-label">
+      All songbooks
+    </span>
+
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label="Search all songbooks"
+        [checked]="catalogue.allBooksEnabled()"
+        [disabled]="!catalogue.books().length"
+        (change)="catalogue.toggleAllBooks(); page.set(1)"
+      />
+
+      <span
+        class="switch-track"
+        aria-hidden="true"
+      ></span>
+
+      <span
+        class="switch-state"
+        aria-hidden="true"
+      >
+      {{ catalogue.allBooksEnabled() ? 'On' : 'Off' }}
+    </span>
+    </label>
+  </div>
+  
   <div class="scroll-area">
     <div class="search-extras">
       <details class="filters">

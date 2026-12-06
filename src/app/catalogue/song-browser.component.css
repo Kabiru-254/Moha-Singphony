@@ -634,3 +634,162 @@ aside:focus {
   outline: 2px solid #78936b;
   outline-offset: 3px;
 }
+
+/* One clean search field, with the icon on the right. */
+.search-controls .search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+
+  border: 1px solid #c7d5bf;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.search-controls .search-field:focus-within {
+  border-color: #55745b;
+  box-shadow: 0 0 0 2px #55745b26;
+}
+
+.search-controls .search-field input,
+.search-controls .search-field input:focus,
+.search-controls .search-field input:focus-visible {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  min-height: 46px;
+
+  margin: 0;
+  padding: 11px 0;
+
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+
+  color: #253d33;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.search-controls .search-field input::placeholder {
+  color: #788278;
+  opacity: 1;
+}
+
+.search-controls .search-field .material-icons {
+  flex: 0 0 auto;
+  color: #61735e;
+  font-size: 22px;
+  pointer-events: none;
+}
+
+/* Search scope is a setting, not a submit button. */
+.search-controls .all-books-switch {
+  position: relative;
+
+  display: flex;
+  align-items: center;
+  gap: 9px;
+
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 4px 0;
+
+  color: #415747;
+  cursor: pointer;
+  user-select: none;
+}
+
+.all-books-switch .switch-label {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Keep the native checkbox accessible and keyboard operable. */
+.search-controls .all-books-switch input {
+  position: absolute;
+
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.all-books-switch .switch-track {
+  position: relative;
+  flex: 0 0 40px;
+
+  width: 40px;
+  height: 24px;
+
+  border: 1px solid #aebba9;
+  border-radius: 999px;
+  background: #dde3d8;
+
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.all-books-switch .switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+
+  width: 16px;
+  height: 16px;
+
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px #253d3326;
+
+  transition: transform 120ms ease;
+}
+
+.all-books-switch input:checked + .switch-track {
+  border-color: #395b47;
+  background: #395b47;
+}
+
+.all-books-switch input:checked + .switch-track::after {
+  transform: translateX(16px);
+}
+
+.all-books-switch input:focus-visible + .switch-track {
+  outline: 3px solid #91a882;
+  outline-offset: 3px;
+}
+
+.all-books-switch input:disabled ~ span {
+  opacity: 0.5;
+}
+
+.all-books-switch .switch-state {
+  flex: 0 0 22px;
+  color: #5f705b;
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .all-books-switch .switch-track,
+  .all-books-switch .switch-track::after {
+    transition: none;
+  }
+}
