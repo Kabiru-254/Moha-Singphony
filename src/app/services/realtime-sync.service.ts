@@ -17,6 +17,11 @@ import {
   runTransaction,
   serverTimestamp,
 } from 'firebase/database';
+import {
+  recordProjectionDiagnostic,
+  recordProjectionReceipt,
+  traceProjectionTransaction,
+} from '../projection/projection-diagnostics';
 
 import { Message, MessageService } from './message.service';
 
@@ -264,15 +269,10 @@ export class RealtimeSyncService {
       );
     };
 
-    // Critical live state first.
     listen('live', (value) => {
+      const receivedAt = performance.now();
       const initialSnapshot = !this.liveLoaded;
 
-      // Projection transactions use applyLocally:false.
-      // Their state is applied when the committed update arrives.
-      //
-      // Ordinary local actions already update SongService before
-      // being sent, so their own echo can still be ignored.
       if (
         initialSnapshot ||
         value?._originId !== this.clientId ||
@@ -281,7 +281,6 @@ export class RealtimeSyncService {
         this.songs.ingestLive(value || null);
       }
 
-      // Apply persistent state before displaying its musical cues.
       this.receiveProjectionCues(
         value?._projectionCue ?? null,
         initialSnapshot,
@@ -289,6 +288,16 @@ export class RealtimeSyncService {
 
       this.liveLoaded = true;
       updateReady();
+
+      // Diagnostic frame callbacks should not trigger extra
+      // Angular change-detection cycles.
+      this.zone.runOutsideAngular(() => {
+        recordProjectionReceipt(
+          value?._projectionRevision,
+          receivedAt,
+          initialSnapshot,
+        );
+      });
     });
 
     listen('invitation', (value) => {
@@ -564,17 +573,28 @@ export class RealtimeSyncService {
       throw new Error('Wait for the service connection.');
     }
 
+    const revision = crypto.randomUUID();
+    const preparationStartedAt = performance.now();
+
     this.sendBatch();
 
-    // Preserve preceding live actions from this device,
-    // without waiting for saved-setlist copies or ordinary cues.
-    await Promise.all([...this.pendingLiveWrites]);
+    const precedingWrites = [...this.pendingLiveWrites];
+
+    await Promise.all(precedingWrites);
+
+    recordProjectionDiagnostic(revision, 'before-transaction', {
+      action: action.kind,
+      precedingLiveWrites: precedingWrites.length,
+      preparationMs: Math.round(
+        performance.now() - preparationStartedAt,
+      ),
+      firebaseConnected: this.connected(),
+      pendingWrites: this.pendingWrites.size,
+    });
 
     if (this.error()) {
       throw new Error(this.error());
     }
-
-    const revision = crypto.randomUUID();
 
     const withProjectionMetadata = (
       live: any,
@@ -611,13 +631,25 @@ export class RealtimeSyncService {
       let keyChanges: ProjectionKeyChange[] = [];
       let changedSetlistId = '';
 
+      const calculationStartedAt = performance.now();
+
       const canUsePerformance = !!reduceProjectionPerformance(
         this.songs.snapshot(),
         action,
       );
 
+      recordProjectionDiagnostic(revision, 'choose-transaction', {
+        calculationMs: Math.round(
+          performance.now() - calculationStartedAt,
+        ),
+        liveTransactionEligible: canUsePerformance,
+      });
+
+
       if (canUsePerformance) {
-        const result = await runTransaction(
+        const result = await traceProjectionTransaction(
+          revision,
+          'live-transaction',
           ref(this.db!, `${this.path}/live`),
           (live) => {
             // This callback can run more than once.
@@ -653,12 +685,19 @@ export class RealtimeSyncService {
       }
 
       if (!committed) {
+        recordProjectionDiagnostic(revision, 'use-room-transaction', {
+          reason: canUsePerformance
+            ? 'Live transaction did not confirm this revision'
+            : 'Initial calculation required the room path',
+        });
         // Invitation transitions and lyric edits retain
         // the existing room-level consistency checks.
         keyChanges = [];
         changedSetlistId = '';
 
-        const result = await runTransaction(
+        const result = await traceProjectionTransaction(
+          revision,
+          'room-transaction',
           ref(this.db!, this.path),
           (current) => {
             if (current === null) return null;
@@ -758,7 +797,7 @@ export class RealtimeSyncService {
       // The connection strip displays the save error.
     }
   }
-  
+
   // --------------------------------------------------
   // Helpers
   // --------------------------------------------------

@@ -198,7 +198,13 @@ export class ProjectionControlService {
       nextPlaybackId: crypto.randomUUID(),
     });
   }
-  private queue: { action: ProjectionAction; id: string; resolve: (ok: boolean) => void }[] = [];
+  private queue: {
+    action: ProjectionAction;
+    id: string;
+    queuedAt: number;
+    resolve: (ok: boolean) => void;
+  }[] = [];
+
   private draining = false;
   async send(action: ProjectionAction): Promise<boolean> {
     if (!this.realtime.canSend) {
@@ -220,7 +226,14 @@ export class ProjectionControlService {
     }
     this.busy.set(true);
     this.error.set('');
-    const result = new Promise<boolean>((resolve) => this.queue.push({ action, id, resolve }));
+    const result = new Promise<boolean>((resolve) => {
+      this.queue.push({
+        action,
+        id,
+        queuedAt: performance.now(),
+        resolve,
+      });
+    });
     void this.drain();
     return result;
   }
@@ -231,7 +244,32 @@ export class ProjectionControlService {
       while (this.queue.length) {
         const item = this.queue.shift()!;
         try {
-          await this.realtime.project(item.action);
+          const startedAt = performance.now();
+            const queueWaitMs = startedAt - item.queuedAt;
+
+            await this.realtime.project(item.action);
+
+            const finishedAt = performance.now();
+
+            try {
+              if (sessionStorage.getItem('musify:projection-timing') === '1') {
+                console.table([
+                  {
+                    action: item.action.kind,
+                    'Waiting in queue (ms)': Math.round(queueWaitMs),
+                    'realtime.project() (ms)': Math.round(
+                      finishedAt - startedAt,
+                    ),
+                    'Total (ms)': Math.round(
+                      finishedAt - item.queuedAt,
+                    ),
+                    'Updates still waiting': this.queue.length,
+                  },
+                ]);
+              }
+            } catch {
+              // Diagnostics must never interrupt projection.
+            }
           this.view.settle(item.id, true);
           item.resolve(true);
         } catch (e) {
