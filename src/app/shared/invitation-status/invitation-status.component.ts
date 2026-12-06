@@ -7,15 +7,15 @@ import { RealtimeSyncService } from '../../services/realtime-sync.service';
   selector: 'app-invitation-status',
   standalone: true,
   imports: [CommonModule],
-  template: `<section
-    *ngIf="songs.invitation$ | async as status"
+  template: `@if (songs.invitation$ | async; as status) {
+  <section
     class="invitation"
     [class.compact]="leader"
     [class.prepare]="!status.hold && status.stage === 'prepare'"
     [class.come]="!status.hold && status.stage === 'come'"
     [class.hold]="status.hold"
-  >
-    <ng-container *ngIf="leader; else prominentStatus">
+    >
+    @if (leader) {
       <details class="leader-status">
         <summary>
           <i class="status-dot" aria-hidden="true"></i>
@@ -23,43 +23,50 @@ import { RealtimeSyncService } from '../../services/realtime-sync.service';
         </summary>
         <div class="status-menu">
           <p>{{ status.hold ? (status.resolved ? 'Sound issue resolved. Continue when ready.' : 'Sound issue reported. Please allow more time.') : status.stage === 'come' ? 'The pastor has been invited to the pulpit.' : status.stage === 'prepare' ? 'The team is preparing to call the pastor.' : 'The pastor has not yet been called.' }}</p>
-          <button *ngIf="status.hold" type="button" [disabled]="!realtime.canSend || !status.resolved" (click)="songs.continueInvitation()">Continue invitation</button>
+          @if (status.hold) {
+            <button type="button" [disabled]="!realtime.canSend || !status.resolved" (click)="songs.continueInvitation()">Continue invitation</button>
+          }
           <button type="button" [disabled]="!realtime.canSend" (click)="reset()">Reset invitation</button>
         </div>
       </details>
-    </ng-container>
-    <ng-template #prominentStatus>
-    <small>MINISTER INVITATION</small>
-    <strong>{{
-      status.hold
+    } @else {
+      <small>MINISTER INVITATION</small>
+      <strong>{{
+        status.hold
         ? 'ON HOLD — PLEASE WAIT'
         : status.stage === 'come'
-          ? 'COME TO THE PULPIT'
-          : status.stage === 'prepare'
-            ? 'PREPARE TO TAKE THE PULPIT'
-            : 'NOT YET TIME TO COME'
-    }}</strong>
-    <p *ngIf="status.hold">
-      {{
-        status.resolved
+        ? 'COME TO THE PULPIT'
+        : status.stage === 'prepare'
+        ? 'PREPARE TO TAKE THE PULPIT'
+        : 'NOT YET TIME TO COME'
+      }}</strong>
+      @if (status.hold) {
+        <p>
+          {{
+          status.resolved
           ? 'Technical issue resolved. Await the song leader’s signal.'
           : 'Technical issue. Song leader: please buy a few minutes.'
-      }}
-    </p>
-    <div *ngIf="sound">
-      <button [disabled]="!realtime.canSend" (click)="songs.holdInvitation()">
-        Technical hitch — buy a few minutes
-      </button>
-      <button
-        *ngIf="status.hold"
-        [disabled]="!realtime.canSend || status.resolved"
-        (click)="songs.resolveInvitationIssue()"
-      >
-        Technical issue resolved
-      </button>
-    </div>
-    </ng-template>
-  </section>`,
+          }}
+        </p>
+      }
+      @if (sound) {
+        <div>
+          <button [disabled]="!realtime.canSend" (click)="songs.holdInvitation()">
+            Technical hitch — buy a few minutes
+          </button>
+          @if (status.hold) {
+            <button
+              [disabled]="!realtime.canSend || status.resolved"
+              (click)="songs.resolveInvitationIssue()"
+              >
+              Technical issue resolved
+            </button>
+          }
+        </div>
+      }
+    }
+  </section>
+}`,
   styles: [
     `
       :host {

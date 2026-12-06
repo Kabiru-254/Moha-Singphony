@@ -3,7 +3,7 @@ import { SongPickerService } from '../../catalogue/song-picker.service';
 import { LeaderProfileComponent } from '../../catalogue/leader-profile.component';
 import { InvitationStatusComponent } from '../../shared/invitation-status/invitation-status.component';
 import { CueInboxService } from '../../services/cue-inbox.service';
-import { CommonModule } from '@angular/common';
+
 
 import { Component, OnDestroy, OnInit } from '@angular/core';
 
@@ -36,13 +36,12 @@ import { ProjectionShareComponent } from '../../shared/projection-share/projecti
   selector: 'app-songleader',
   standalone: true,
   imports: [
-    CommonModule,
     LeaderProfileComponent,
     InvitationStatusComponent,
     FormsModule,
     RouterLink,
-    ProjectionShareComponent,
-  ],
+    ProjectionShareComponent
+],
   templateUrl: './songleader.component.html',
   styleUrl: './songleader.component.css',
 })

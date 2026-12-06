@@ -1,7 +1,7 @@
 <details
   class="leader-profile-toggle"
   [open]="!catalogue.activeLeader()"
->
+  >
   <summary>
     <span>
       Leading:
@@ -26,7 +26,9 @@
       Live controls
     </a>
   </header>
-  <p class="list-notice" role="status" *ngIf="notice">{{ notice }}</p>
+  @if (notice) {
+    <p class="list-notice" role="status">{{ notice }}</p>
+  }
   <div class="workspace" [class.editor-open]="editorOpen">
     <aside class="sidebar">
       <details class="new-setlist" [open]="!setlists.length">
@@ -43,7 +45,7 @@
               [(ngModel)]="newTitle"
               required
               placeholder="Sunday service"
-            />
+              />
           </label>
 
           <label>
@@ -52,12 +54,13 @@
               <option value="">Blank setlist</option>
               <option value="sunday">Sunday service</option>
 
-              <option
-                *ngFor="let template of songs.templates$ | async | keyvalue"
-                [value]="template.key"
-              >
-                {{ template.value.name }}
-              </option>
+              @for (template of songs.templates$ | async | keyvalue; track template) {
+                <option
+                  [value]="template.key"
+                  >
+                  {{ template.value.name }}
+                </option>
+              }
             </select>
           </label>
 
@@ -65,472 +68,468 @@
             type="submit"
             class="primary"
             [disabled]="!newTitle.trim()"
-          >
+            >
             Create for today
           </button>
         </form>
       </details>
       <h2>Saved setlists</h2>
       <div class="saved-lists">
-        <article
-          class="list-row"
-          *ngFor="let list of setlists; trackBy: trackSetlist"
-          [class.selected]="list.id === active?.id"
-        >
-          <button class="list-option" (click)="select(list)">
-            <strong>{{ list.name }}</strong
-            ><small
-              >{{ list.date | date: "mediumDate" }} ·
-              {{ list.songs.length }} items
-              <b *ngIf="broadcastId === list.id"> · LIVE</b></small
+        @for (list of setlists; track trackSetlist($index, list)) {
+          <article
+            class="list-row"
+            [class.selected]="list.id === active?.id"
             >
-          </button>
-          <button
-            class="delete-list"
-            (click)="deleteSetlist(list)"
-            [attr.aria-label]="'Delete ' + list.name"
-            title="Delete setlist"
-          >
-            <span class="material-icons" aria-hidden="true"
-              >delete_outline</span
-            >
-          </button>
-        </article>
-      </div>
-      <p *ngIf="!setlists.length">Your first service starts here.</p>
-    </aside>
-    <main *ngIf="active as selected; else empty">
-      <button class="back-to-lists" (click)="backToLists()">
-        ← All setlists
-      </button>
-      <header class="editor-head">
-        <div class="editor-status">
-    <span
-      class="live-badge"
-      *ngIf="broadcastId === selected.id; else preparationStatus"
-    >
-      Broadcasting
-    </span>
-
-          <ng-template #preparationStatus>
-            <span class="draft-badge">Preparation</span>
-          </ng-template>
-
-          <span class="item-count">
-      {{ selected.songs.length }} items
-    </span>
-        </div>
-
-        <div class="details">
-          <label>
-            Setlist title
-            <input
-              [(ngModel)]="selected.name"
-              (blur)="saveDetails()"
-            />
-          </label>
-
-          <label>
-            Service date
-            <input
-              type="date"
-              [value]="selected.date | date: 'yyyy-MM-dd'"
-              (change)="updateDate($event)"
-            />
-          </label>
-        </div>
-
-        <p *ngIf="broadcastId === selected.id" class="hint">
-          Edits stay in preparation until you apply live changes.
-        </p>
-
-        <div class="editor-actions">
-          <button
-            type="button"
-            class="save-setlist"
-            [disabled]="editingEntry !== null"
-            (click)="save()"
-          >
-            {{ saving ? 'Saving…' : 'Save' }}
-          </button>
-
-          <button
-            type="button"
-            class="primary broadcast-button"
+            <button class="list-option" (click)="select(list)">
+              <strong>{{ list.name }}</strong
+                ><small
+                >{{ list.date | date: "mediumDate" }} ·
+                {{ list.songs.length }} items
+                @if (broadcastId === list.id) {
+                  <b> · LIVE</b>
+                  }</small
+                  >
+                </button>
+                <button
+                  class="delete-list"
+                  (click)="deleteSetlist(list)"
+                  [attr.aria-label]="'Delete ' + list.name"
+                  title="Delete setlist"
+                  >
+                  <span class="material-icons" aria-hidden="true"
+                    >delete_outline</span
+                    >
+                  </button>
+                </article>
+              }
+            </div>
+            @if (!setlists.length) {
+              <p>Your first service starts here.</p>
+            }
+          </aside>
+          @if (active; as selected) {
+            <main>
+              <button class="back-to-lists" (click)="backToLists()">
+                ← All setlists
+              </button>
+              <header class="editor-head">
+                <div class="editor-status">
+                  @if (broadcastId === selected.id) {
+                    <span
+                      class="live-badge"
+                      >
+                      Broadcasting
+                    </span>
+                  } @else {
+                    <span class="draft-badge">Preparation</span>
+                  }
+                  <span class="item-count">
+                    {{ selected.songs.length }} items
+                  </span>
+                </div>
+                <div class="details">
+                  <label>
+                    Setlist title
+                    <input
+                      [(ngModel)]="selected.name"
+                      (blur)="saveDetails()"
+                      />
+                  </label>
+                  <label>
+                    Service date
+                    <input
+                      type="date"
+                      [value]="selected.date | date: 'yyyy-MM-dd'"
+                      (change)="updateDate($event)"
+                      />
+                  </label>
+                </div>
+                @if (broadcastId === selected.id) {
+                  <p class="hint">
+                    Edits stay in preparation until you apply live changes.
+                  </p>
+                }
+                <div class="editor-actions">
+                  <button
+                    type="button"
+                    class="save-setlist"
+                    [disabled]="editingEntry !== null"
+                    (click)="save()"
+                    >
+                    {{ saving ? 'Saving…' : 'Save' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="primary broadcast-button"
             [disabled]="
         !selected.songs.length ||
         editingEntry !== null ||
         !catalogue.activeLeader()
       "
-            (click)="broadcast()"
-          >
-            {{
-              broadcastId === selected.id
-                ? 'Apply live changes'
-                : 'Broadcast'
-            }}
-          </button>
-
-          <details
-            #setlistMenu
-            class="setlist-menu"
+                    (click)="broadcast()"
+                    >
+                    {{
+                    broadcastId === selected.id
+                    ? 'Apply live changes'
+                    : 'Broadcast'
+                    }}
+                  </button>
+                  <details
+                    #setlistMenu
+                    class="setlist-menu"
             (keydown.escape)="
         setlistMenu.open = false;
         setlistMenuSummary.focus()
       "
-          >
-            <summary #setlistMenuSummary aria-label="More setlist actions">
-        <span class="material-icons" aria-hidden="true">
-          more_horiz
-        </span>
-            </summary>
-
-            <div class="setlist-menu-content">
-              <button
-                type="button"
-                [disabled]="!selected.songs.length || editingEntry !== null"
-                (click)="setlistMenu.open = false; share()"
-              >
-                Share with projection
-              </button>
-
-              <button
-                *ngIf="broadcastId === selected.id"
-                type="button"
-                (click)="setlistMenu.open = false; leave()"
-              >
-                Leave setlist
-                <small>Keep the current key</small>
-              </button>
-
-              <button
-                type="button"
-                class="danger"
-                (click)="setlistMenu.open = false; deleteSetlist()"
-              >
-                Delete setlist
-              </button>
-            </div>
-          </details>
-        </div>
-      </header>
-      <section
-        class="section-card"
-        *ngFor="
-          let section of selected.sections;
-          let i = index;
-          trackBy: trackSection
-        "
-      >
-        <header class="section-head">
-          <span class="number">{{ i + 1 }}</span>
-
-          <input
-            [value]="section.name"
-            (change)="renameSection(section, $event)"
-            aria-label="Section name"
-          />
-        </header>
-
-        <details class="section-settings">
-          <summary>Section options</summary>
-
-          <div class="section-settings-body">
-            <label>
-              Purpose
-              <select
-                [value]="section.purpose || 'normal'"
-                (change)="purpose(section, $event)"
-              >
-                <option value="normal">Regular section</option>
-                <option value="minister">Welcoming minister</option>
-              </select>
-            </label>
-
-            <div class="section-move-actions">
-              <button
-                type="button"
-                [disabled]="i === 0"
-                (click)="moveSection(section, -1)"
-              >
-                ↑ Move up
-              </button>
-
-              <button
-                type="button"
-                [disabled]="i === selected.sections.length - 1"
-                (click)="moveSection(section, 1)"
-              >
-                ↓ Move down
-              </button>
-
-              <button
-                type="button"
-                class="danger"
-                (click)="removeSection(section)"
-              >
-                Remove section
-              </button>
-            </div>
-          </div>
-        </details>
-        <p *ngIf="section.purpose === 'minister'" class="hint">
-          Prayer → prepare signal. First song → come signal. Without prayer, the
-          first song goes straight to come.
-        </p>
-        <article
-          class="song-row"
-          *ngFor="let song of section.songs; let j = index; trackBy: trackSong"
-        >
-          <span class="number">{{ j + 1 }}</span
-          ><button class="song-copy" (click)="editSong(song)">
-            <strong>{{ song.kind === "prayer" ? "Prayer" : song.title }}</strong
-            ><small>{{
-              song.kind === "prayer"
-                ? "Accompany the next song in its live key"
-                : song.structure.join(" · ") || "Whole-song directions"
-            }}</small
-            ><span *ngIf="song.notes">{{ song.notes }}</span>
-          </button>
-          <b class="key">{{
-            song.kind === "prayer" ? "PRAYER" : song.liveKey
-          }}</b>
-          <div class="row-actions">
-            <button
-              type="button"
-              class="edit-item-button"
-              (click)="editSong(song)"
-            >
-              {{ song.kind === 'prayer' ? 'Edit prayer' : 'Edit arrangement' }}
-            </button>
-
-            <details class="item-options">
-              <summary>Move / remove</summary>
-
-              <div class="item-options-body">
-                <label>
-                  Move to section
-                  <select
-                    [ngModel]="section.id"
-                    (ngModelChange)="moveTo(song.entryId, $event)"
-                  >
-                    <option
-                      *ngFor="let target of selected.sections"
-                      [value]="target.id"
                     >
-                      {{ target.name }}
-                    </option>
-                  </select>
-                </label>
-
-                <div class="item-move-actions">
-                  <button
-                    type="button"
-                    [disabled]="j === 0"
-                    (click)="moveSong(section, song.entryId, -1)"
-                  >
-                    ↑ Move up
-                  </button>
-
-                  <button
-                    type="button"
-                    [disabled]="j === section.songs.length - 1"
-                    (click)="moveSong(section, song.entryId, 1)"
-                  >
-                    ↓ Move down
-                  </button>
-
-                  <button
-                    type="button"
-                    class="danger"
-                    (click)="removeSong(song.entryId)"
-                  >
-                    Remove
-                  </button>
+                    <summary #setlistMenuSummary aria-label="More setlist actions">
+                      <span class="material-icons" aria-hidden="true">
+                        more_horiz
+                      </span>
+                    </summary>
+                    <div class="setlist-menu-content">
+                      <button
+                        type="button"
+                        [disabled]="!selected.songs.length || editingEntry !== null"
+                        (click)="setlistMenu.open = false; share()"
+                        >
+                        Share with projection
+                      </button>
+                      @if (broadcastId === selected.id) {
+                        <button
+                          type="button"
+                          (click)="setlistMenu.open = false; leave()"
+                          >
+                          Leave setlist
+                          <small>Keep the current key</small>
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        class="danger"
+                        (click)="setlistMenu.open = false; deleteSetlist()"
+                        >
+                        Delete setlist
+                      </button>
+                    </div>
+                  </details>
                 </div>
-              </div>
-            </details>
-          </div>
-        </article>
-        <div class="actions section-add-actions">
-          <button class="primary" (click)="addCatalogueSong(section)">
-            + From catalogue
-          </button>
-          <button
+              </header>
+              @for (
+                section of selected.sections; track trackSection(i,
+                section); let i = $index) {
+                <section
+                  class="section-card"
+                  >
+                  <header class="section-head">
+                    <span class="number">{{ i + 1 }}</span>
+                    <input
+                      [value]="section.name"
+                      (change)="renameSection(section, $event)"
+                      aria-label="Section name"
+                      />
+                  </header>
+                  <details class="section-settings">
+                    <summary>Section options</summary>
+                    <div class="section-settings-body">
+                      <label>
+                        Purpose
+                        <select
+                          [value]="section.purpose || 'normal'"
+                          (change)="purpose(section, $event)"
+                          >
+                          <option value="normal">Regular section</option>
+                          <option value="minister">Welcoming minister</option>
+                        </select>
+                      </label>
+                      <div class="section-move-actions">
+                        <button
+                          type="button"
+                          [disabled]="i === 0"
+                          (click)="moveSection(section, -1)"
+                          >
+                          ↑ Move up
+                        </button>
+                        <button
+                          type="button"
+                          [disabled]="i === selected.sections.length - 1"
+                          (click)="moveSection(section, 1)"
+                          >
+                          ↓ Move down
+                        </button>
+                        <button
+                          type="button"
+                          class="danger"
+                          (click)="removeSection(section)"
+                          >
+                          Remove section
+                        </button>
+                      </div>
+                    </div>
+                  </details>
+                  @if (section.purpose === 'minister') {
+                    <p class="hint">
+                      Prayer → prepare signal. First song → come signal. Without prayer, the
+                      first song goes straight to come.
+                    </p>
+                  }
+                  @for (song of section.songs; track trackSong(j, song); let j = $index) {
+                    <article
+                      class="song-row"
+                      >
+                      <span class="number">{{ j + 1 }}</span
+                        ><button class="song-copy" (click)="editSong(song)">
+                        <strong>{{ song.kind === "prayer" ? "Prayer" : song.title }}</strong
+                          ><small>{{
+                          song.kind === "prayer"
+                          ? "Accompany the next song in its live key"
+                          : song.structure.join(" · ") || "Whole-song directions"
+                          }}</small
+                          >@if (song.notes) {
+                          <span>{{ song.notes }}</span>
+                        }
+                      </button>
+                      <b class="key">{{
+                        song.kind === "prayer" ? "PRAYER" : song.liveKey
+                      }}</b>
+                      <div class="row-actions">
+                        <button
+                          type="button"
+                          class="edit-item-button"
+                          (click)="editSong(song)"
+                          >
+                          {{ song.kind === 'prayer' ? 'Edit prayer' : 'Edit arrangement' }}
+                        </button>
+                        <details class="item-options">
+                          <summary>Move / remove</summary>
+                          <div class="item-options-body">
+                            <label>
+                              Move to section
+                              <select
+                                [ngModel]="section.id"
+                                (ngModelChange)="moveTo(song.entryId, $event)"
+                                >
+                                @for (target of selected.sections; track target) {
+                                  <option
+                                    [value]="target.id"
+                                    >
+                                    {{ target.name }}
+                                  </option>
+                                }
+                              </select>
+                            </label>
+                            <div class="item-move-actions">
+                              <button
+                                type="button"
+                                [disabled]="j === 0"
+                                (click)="moveSong(section, song.entryId, -1)"
+                                >
+                                ↑ Move up
+                              </button>
+                              <button
+                                type="button"
+                                [disabled]="j === section.songs.length - 1"
+                                (click)="moveSong(section, song.entryId, 1)"
+                                >
+                                ↓ Move down
+                              </button>
+                              <button
+                                type="button"
+                                class="danger"
+                                (click)="removeSong(song.entryId)"
+                                >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        </details>
+                      </div>
+                    </article>
+                  }
+                  <div class="actions section-add-actions">
+                    <button class="primary" (click)="addCatalogueSong(section)">
+                      + From catalogue
+                    </button>
+                    <button
             (click)="
               addingSection = addingSection === section.id ? null : section.id
             "
-          >
-            + Song</button
-          ><button (click)="prayer(section)">+ Prayer</button>
-        </div>
-        <form
-          *ngIf="addingSection === section.id"
-          class="quick-add"
-          (ngSubmit)="addSong(section)"
-        >
-          <label
-            >Song title<input
-              name="title"
-              [(ngModel)]="draft(section.id).title"
-              required
-              autofocus /></label
-          ><label
-            >Key<select name="key" [(ngModel)]="draft(section.id).key">
-              <option *ngFor="let key of keys" [value]="key">{{ key }}</option>
-            </select></label
-          ><button class="primary" [disabled]="!draft(section.id).title.trim()">
-            Add song
-          </button>
-        </form>
-      </section>
-      <form class="add-section" (ngSubmit)="addSection()">
-        <input
-          name="sectionName"
-          [(ngModel)]="newSectionName"
-          aria-label="New section name"
-          placeholder="Add a section…"
-        /><button [disabled]="!newSectionName.trim()">Add section</button>
-      </form>
-      <details class="template-save">
-        <summary>Save these sections as a reusable template</summary>
-        <p>
-          Only section names and purposes are saved. Welcoming-minister sections
-          receive a prayer when a new setlist is created.
-        </p>
-        <form (ngSubmit)="saveTemplate()">
-          <input
-            name="templateName"
-            [(ngModel)]="templateName"
-            aria-label="Template name"
-            placeholder="Template name"
-          /><button [disabled]="!templateName.trim()">Save template</button>
-        </form>
-      </details>
-    </main>
-    <ng-template #empty
-      ><main class="empty">
-        <h2>Your service outline</h2>
-        <p>Choose a saved setlist or create one from a template.</p>
-      </main></ng-template
-    >
-  </div>
-</fieldset>
-  <div class="edit-backdrop" *ngIf="editingEntry">
-    <section
-      class="edit-panel"
-      cdkTrapFocus
-      [cdkTrapFocusAutoCapture]="true"
-      (keydown.escape)="cancelSongEdit()"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="arrangement-editor-title"
-    >
-      <header class="edit-header">
-        <div>
-          <small>SETLIST ITEM</small>
-
-          <h2 id="arrangement-editor-title">
-            {{
-              editDraft.kind === 'prayer'
-                ? 'Prayer instructions'
-                : 'Song arrangement'
-            }}
-          </h2>
-        </div>
-
-        <button
-          type="button"
-          (click)="cancelSongEdit()"
-          aria-label="Close editor"
-        >
-          <span class="material-icons" aria-hidden="true">close</span>
-        </button>
-      </header>
-
-      <form class="edit-form" (ngSubmit)="saveSongEdit()">
-  <div class="edit-body" cdkScrollable>
-        <label
-          >Title<input name="editTitle" [(ngModel)]="editDraft.title" required
-        /></label>
-        <label *ngIf="editDraft.kind !== 'prayer'"
-          >Starting key<select
-            name="editKey"
-            [(ngModel)]="editDraft.key"
-            [disabled]="editingLiveEntry"
-          >
-            <option *ngFor="let key of keys" [value]="key">{{ key }}</option>
-          </select></label
-        >
-        <p class="hint" *ngIf="editingLiveEntry">
-          Use live controls to change the current key.
-        </p>
-        <label
-          >{{
-            editDraft.kind === "prayer"
-              ? "Prayer notes"
-              : "Whole-song directions"
-          }}<textarea
-            name="notes"
-            [(ngModel)]="editDraft.notes"
-            rows="3"
-            placeholder="e.g. Mellow throughout; piano introduction"
-          ></textarea>
-        </label>
-        <section
-          class="arrangement-editor"
-          *ngIf="
-    editDraft.kind !== 'prayer' &&
-    arrangementBlocks.length
-  "
-        >
-          <div class="arrangement-heading">
-            <div>
-              <h3>Song arrangement</h3>
-              <p>
-                Drag sections into order, duplicate them or remove them.
-              </p>
+                      >
+                      + Song</button
+                      ><button (click)="prayer(section)">+ Prayer</button>
+                    </div>
+                    @if (addingSection === section.id) {
+                      <form
+                        class="quick-add"
+                        (ngSubmit)="addSong(section)"
+                        >
+                        <label
+                          >Song title<input
+                          name="title"
+                          [(ngModel)]="draft(section.id).title"
+                          required
+                          autofocus /></label
+                          ><label
+                          >Key<select name="key" [(ngModel)]="draft(section.id).key">
+                          @for (key of keys; track key) {
+                            <option [value]="key">{{ key }}</option>
+                          }
+                        </select></label
+                        ><button class="primary" [disabled]="!draft(section.id).title.trim()">
+                        Add song
+                      </button>
+                    </form>
+                  }
+                </section>
+              }
+              <form class="add-section" (ngSubmit)="addSection()">
+                <input
+                  name="sectionName"
+                  [(ngModel)]="newSectionName"
+                  aria-label="New section name"
+                  placeholder="Add a section…"
+                  /><button [disabled]="!newSectionName.trim()">Add section</button>
+                </form>
+                <details class="template-save">
+                  <summary>Save these sections as a reusable template</summary>
+                  <p>
+                    Only section names and purposes are saved. Welcoming-minister sections
+                    receive a prayer when a new setlist is created.
+                  </p>
+                  <form (ngSubmit)="saveTemplate()">
+                    <input
+                      name="templateName"
+                      [(ngModel)]="templateName"
+                      aria-label="Template name"
+                      placeholder="Template name"
+                      /><button [disabled]="!templateName.trim()">Save template</button>
+                    </form>
+                  </details>
+                </main>
+              } @else {
+                <main class="empty">
+                  <h2>Your service outline</h2>
+                  <p>Choose a saved setlist or create one from a template.</p>
+                </main>
+              }
             </div>
-
-            <button
-              *ngIf="editDraft.arrangement !== null"
-              type="button"
-              (click)="useAutomaticArrangement()"
-            >
-              Reset order
-            </button>
-          </div>
-
-          <div
-            cdkDropList
-            class="arrangement-stack"
-            [cdkDropListData]="arrangementRows"
-            cdkDropListLockAxis="y"
-            (cdkDropListDropped)="dropArrangement($event)"
-          >
-            <article
-              *ngFor="
-        let entry of arrangementRows;
-        let i = index;
-        trackBy: trackArrangementPart
-      "
-              cdkDrag
-              cdkDragLockAxis="y"
-              [cdkDragData]="entry"
-              [cdkDragStartDelay]="{ touch: 180, mouse: 0 }"
-              class="arrangement-row"
-              [class.expanded]="openArrangementId === entry.id"
-            >
-              <div class="arrangement-row-head">
+          </fieldset>
+          @if (editingEntry) {
+            <div class="edit-backdrop">
+              <section
+                class="edit-panel"
+                cdkTrapFocus
+                [cdkTrapFocusAutoCapture]="true"
+                (keydown.escape)="cancelSongEdit()"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="arrangement-editor-title"
+                >
+              <header class="edit-header">
+                <div>
+                  <small>SETLIST ITEM</small>
+                  <h2 id="arrangement-editor-title">
+                    {{
+                    editDraft.kind === 'prayer'
+                    ? 'Prayer instructions'
+                    : 'Song arrangement'
+                    }}
+                  </h2>
+                </div>
                 <button
                   type="button"
-                  cdkDragHandle
-                  class="arrangement-handle"
+                  (click)="cancelSongEdit()"
+                  aria-label="Close editor"
+                  >
+                  <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+              </header>
+              <form class="edit-form" (ngSubmit)="saveSongEdit()">
+                <div class="edit-body" cdkScrollable>
+                  <label
+                    >Title<input name="editTitle" [(ngModel)]="editDraft.title" required
+                  /></label>
+                  @if (editDraft.kind !== 'prayer') {
+                    <label
+                      >Starting key<select
+                      name="editKey"
+                      [(ngModel)]="editDraft.key"
+                      [disabled]="editingLiveEntry"
+                      >
+                      @for (key of keys; track key) {
+                        <option [value]="key">{{ key }}</option>
+                      }
+                    </select></label
+                    >
+                  }
+                  @if (editingLiveEntry) {
+                    <p class="hint">
+                      Use live controls to change the current key.
+                    </p>
+                  }
+                  <label
+                    >{{
+                    editDraft.kind === "prayer"
+                    ? "Prayer notes"
+                    : "Whole-song directions"
+                    }}<textarea
+                    name="notes"
+                    [(ngModel)]="editDraft.notes"
+                    rows="3"
+                    placeholder="e.g. Mellow throughout; piano introduction"
+                  ></textarea>
+                </label>
+                @if (
+                  editDraft.kind !== 'prayer' &&
+                  arrangementBlocks.length
+                  ) {
+                  <section
+                    class="arrangement-editor"
+                    >
+                    <div class="arrangement-heading">
+                      <div>
+                        <h3>Song arrangement</h3>
+                        <p>
+                          Drag sections into order, duplicate them or remove them.
+                        </p>
+                      </div>
+                      @if (editDraft.arrangement !== null) {
+                        <button
+                          type="button"
+                          (click)="useAutomaticArrangement()"
+                          >
+                          Reset order
+                        </button>
+                      }
+                    </div>
+                    <div
+                      cdkDropList
+                      class="arrangement-stack"
+                      [cdkDropListData]="arrangementRows"
+                      cdkDropListLockAxis="y"
+                      (cdkDropListDropped)="dropArrangement($event)"
+                      >
+                      @for (
+                        entry of arrangementRows; track trackArrangementPart(i,
+                        entry); let i = $index) {
+                        <article
+                          cdkDrag
+                          cdkDragLockAxis="y"
+                          [cdkDragData]="entry"
+                          [cdkDragStartDelay]="{ touch: 180, mouse: 0 }"
+                          class="arrangement-row"
+                          [class.expanded]="openArrangementId === entry.id"
+                          >
+                          <div class="arrangement-row-head">
+                            <button
+                              type="button"
+                              cdkDragHandle
+                              class="arrangement-handle"
                   [attr.aria-label]="
             'Move ' + arrangementLabel(entry.blockId) +
             '. Drag, or use up and down arrow keys.'
           "
-                  title="Drag to reorder; arrow keys also work"
+                              title="Drag to reorder; arrow keys also work"
                   (keydown.arrowup)="
             $event.preventDefault();
             moveArrangementPart(i, -1)
@@ -539,278 +538,275 @@
             $event.preventDefault();
             moveArrangementPart(i, 1)
           "
-                >
-          <span class="material-icons" aria-hidden="true">
-            drag_indicator
-          </span>
-                </button>
-
-                <button
-                  type="button"
-                  class="arrangement-label"
-                  [attr.aria-expanded]="openArrangementId === entry.id"
-                  (click)="toggleArrangementDirections(entry)"
-                >
-                  <strong>
-                    <span class="arrangement-position">{{ i + 1 }}.</span>
-                    {{ arrangementLabel(entry.blockId) }}
-                  </strong>
-                  <small>
-                    {{
-                      arrangementStep(entry.blockId)?.instruction ||
-                      'Add directions'
-                    }}
-                  </small>
-                </button>
-
-                <div class="arrangement-row-tools">
-                  <button
-                    type="button"
-                    [disabled]="i === 0"
-                    (click)="moveArrangementPart(i, -1)"
-                    [attr.aria-label]="'Move ' + arrangementLabel(entry.blockId) + ' up'"
-                    title="Move up"
-                  >
-                    <span class="material-icons" aria-hidden="true">arrow_upward</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    [disabled]="i === arrangementRows.length - 1"
-                    (click)="moveArrangementPart(i, 1)"
-                    [attr.aria-label]="'Move ' + arrangementLabel(entry.blockId) + ' down'"
-                    title="Move down"
-                  >
-                    <span class="material-icons" aria-hidden="true">arrow_downward</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    (click)="repeatArrangementPart(i)"
-                    [attr.aria-label]="'Duplicate ' + arrangementLabel(entry.blockId)"
-                    title="Duplicate"
-                  >
-                    <span class="material-icons" aria-hidden="true">content_copy</span>
-                    <span class="tool-caption">Duplicate</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    class="remove-arrangement-part"
-                    (click)="removeArrangementPart(i)"
+                              >
+                              <span class="material-icons" aria-hidden="true">
+                                drag_indicator
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              class="arrangement-label"
+                              [attr.aria-expanded]="openArrangementId === entry.id"
+                              (click)="toggleArrangementDirections(entry)"
+                              >
+                              <strong>
+                                <span class="arrangement-position">{{ i + 1 }}.</span>
+                                {{ arrangementLabel(entry.blockId) }}
+                              </strong>
+                              <small>
+                                {{
+                                arrangementStep(entry.blockId)?.instruction ||
+                                'Add directions'
+                                }}
+                              </small>
+                            </button>
+                            <div class="arrangement-row-tools">
+                              <button
+                                type="button"
+                                [disabled]="i === 0"
+                                (click)="moveArrangementPart(i, -1)"
+                                [attr.aria-label]="'Move ' + arrangementLabel(entry.blockId) + ' up'"
+                                title="Move up"
+                                >
+                                <span class="material-icons" aria-hidden="true">arrow_upward</span>
+                              </button>
+                              <button
+                                type="button"
+                                [disabled]="i === arrangementRows.length - 1"
+                                (click)="moveArrangementPart(i, 1)"
+                                [attr.aria-label]="'Move ' + arrangementLabel(entry.blockId) + ' down'"
+                                title="Move down"
+                                >
+                                <span class="material-icons" aria-hidden="true">arrow_downward</span>
+                              </button>
+                              <button
+                                type="button"
+                                (click)="repeatArrangementPart(i)"
+                                [attr.aria-label]="'Duplicate ' + arrangementLabel(entry.blockId)"
+                                title="Duplicate"
+                                >
+                                <span class="material-icons" aria-hidden="true">content_copy</span>
+                                <span class="tool-caption">Duplicate</span>
+                              </button>
+                              <button
+                                type="button"
+                                class="remove-arrangement-part"
+                                (click)="removeArrangementPart(i)"
                     [attr.aria-label]="
       'Remove ' + arrangementLabel(entry.blockId) + ' from arrangement'
     "
-                    title="Remove from arrangement"
-                  >
-                    <span class="material-icons" aria-hidden="true">delete_outline</span>
-                    <span class="tool-caption">Remove</span>
-                  </button>
-                </div>
+                                title="Remove from arrangement"
+                                >
+                                <span class="material-icons" aria-hidden="true">delete_outline</span>
+                                <span class="tool-caption">Remove</span>
+                              </button>
+                            </div>
+                          </div>
+                          @if (openArrangementId === entry.id) {
+                            <div
+                              class="arrangement-row-body"
+                              >
+                              <details class="arrangement-lyric-preview">
+                                <summary>View lyrics</summary>
+                                <p class="arrangement-lyrics">
+                                  {{ arrangementLyrics(entry.blockId) }}
+                                </p>
+                              </details>
+                              @if (arrangementStep(entry.blockId); as step) {
+                                <label>
+                                  Musicians’ direction
+                                  <input
+                                    [(ngModel)]="step.instruction"
+                                    [ngModelOptions]="{ standalone: true }"
+                                    placeholder="Mellow, build, break it down…"
+                                    />
+                                </label>
+                                <div class="arrangement-key-fields">
+                                  <label>
+                                    Key action
+                                    <select
+                                      [(ngModel)]="step.keyAction"
+                                      [ngModelOptions]="{ standalone: true }"
+                                      >
+                                      <option value="keep">Keep current key</option>
+                                      <option value="set">Set key</option>
+                                      <option value="up">Up one semitone, once</option>
+                                      <option value="down">Down one semitone, once</option>
+                                    </select>
+                                  </label>
+                                  @if (step.keyAction === 'set') {
+                                    <label>
+                                      Key
+                                      <select
+                                        [(ngModel)]="step.key"
+                                        [ngModelOptions]="{ standalone: true }"
+                                        >
+                                        @for (key of keys; track key) {
+                                          <option [value]="key">
+                                            {{ key }}
+                                          </option>
+                                        }
+                                      </select>
+                                    </label>
+                                  }
+                                </div>
+                              }
+                            </div>
+                          }
+                        </article>
+                      }
+                    </div>
+                    @if (!arrangementRows.length) {
+                      <p class="hint">
+                        Add a section below, or reset the order.
+                      </p>
+                    }
+                    <details class="arrangement-add-menu">
+                      <summary>Add a verse or chorus</summary>
+                      <div>
+                        @for (block of arrangementBlocks; track block) {
+                          <button
+                            type="button"
+                            (click)="addArrangementPart(block.id)"
+                            >
+                            + {{ block.label }}
+                          </button>
+                        }
+                      </div>
+                    </details>
+                    @if (arrangementError) {
+                      <p
+                        class="arrangement-error"
+                        role="alert"
+                        >
+                        {{ arrangementError }}
+                      </p>
+                    }
+                  </section>
+                }
+                @if (editDraft.kind !== 'prayer') {
+                  <details
+                    class="advanced-directions"
+                    >
+                    <summary>Whole-song and other directions</summary>
+                    <h3>Automatic musical directions</h3>
+                    <p class="hint">
+                      Match labels to the lyrics, such as Verse 1 or Chorus. Projection
+                      entering that section applies its instructions. Use Whole song for
+                      directions applied when projection starts. Relative changes apply
+                      once per song visit.
+                    </p>
+                    @for (step of editDraft.steps; track step; let i = $index) {
+                      <details
+                        class="step-editor"
+                        >
+                        <summary>
+                          <strong>{{ step.label || 'New section' }}</strong>
+                          <span>
+                            {{
+                            step.instruction || step.keyAction !== 'keep'
+                            ? 'Directions configured'
+                            : 'Add directions'
+                            }}
+                          </span>
+                        </summary>
+                        @if (lyricsForStep(step.label); as lyrics) {
+                          <p
+                            class="step-lyrics"
+                            >
+                            {{ lyrics }}
+                          </p>
+                        }
+                        <div class="actions">
+                          <b>Step {{ i + 1 }}</b
+                            ><button
+                            type="button"
+                            (click)="moveStep(i, -1)"
+                            [disabled]="i === 0"
+                            >
+                            ↑</button
+                            ><button
+                            type="button"
+                            (click)="moveStep(i, 1)"
+                            [disabled]="i === editDraft.steps.length - 1"
+                            >
+                            ↓</button
+                            ><button
+                            type="button"
+                            (click)="editDraft.steps.splice(i, 1)"
+                            aria-label="Remove step"
+                            >
+                            ×
+                          </button>
+                        </div>
+                        <label
+                          >Label<input
+                          [name]="'label' + i"
+                          [(ngModel)]="step.label"
+                          placeholder="Verse 1, Chorus, Bridge…"
+                          required
+                        /></label>
+                        <label
+                          >Musicians’ direction<input
+                          [name]="'instruction' + i"
+                          [(ngModel)]="step.instruction"
+                          placeholder="Mellow, build, break it down…"
+                        /></label>
+                        <label
+                          >Key action<select
+                          [name]="'action' + i"
+                          [(ngModel)]="step.keyAction"
+                          >
+                          <option value="keep">Keep current key</option>
+                          <option value="set">Set key</option>
+                          <option value="up">Up one semitone (once)</option>
+                          <option value="down">Down one semitone (once)</option>
+                        </select></label
+                        >
+                        @if (step.keyAction === 'set') {
+                          <label
+                            >Key<select [name]="'stepKey' + i" [(ngModel)]="step.key">
+                            @for (key of keys; track key) {
+                              <option [value]="key">
+                                {{ key }}
+                              </option>
+                            }
+                          </select></label
+                          >
+                        }
+                      </details>
+                    }
+                    <button type="button" (click)="addStep()">
+                      + Add step
+                    </button>
+                  </details>
+                }
               </div>
-
-              <div
-                class="arrangement-row-body"
-                *ngIf="openArrangementId === entry.id"
-              >
-                <details class="arrangement-lyric-preview">
-                  <summary>View lyrics</summary>
-
-                  <p class="arrangement-lyrics">
-                    {{ arrangementLyrics(entry.blockId) }}
-                  </p>
-                </details>
-
-                <ng-container
-                  *ngIf="arrangementStep(entry.blockId) as step"
-                >
-                  <label>
-                    Musicians’ direction
-
-                    <input
-                      [(ngModel)]="step.instruction"
-                      [ngModelOptions]="{ standalone: true }"
-                      placeholder="Mellow, build, break it down…"
-                    />
-                  </label>
-
-                  <div class="arrangement-key-fields">
-                    <label>
-                      Key action
-
-                      <select
-                        [(ngModel)]="step.keyAction"
-                        [ngModelOptions]="{ standalone: true }"
-                      >
-                        <option value="keep">Keep current key</option>
-                        <option value="set">Set key</option>
-                        <option value="up">Up one semitone, once</option>
-                        <option value="down">Down one semitone, once</option>
-                      </select>
-                    </label>
-
-                    <label *ngIf="step.keyAction === 'set'">
-                      Key
-
-                      <select
-                        [(ngModel)]="step.key"
-                        [ngModelOptions]="{ standalone: true }"
-                      >
-                        <option *ngFor="let key of keys" [value]="key">
-                          {{ key }}
-                        </option>
-                      </select>
-                    </label>
-                  </div>
-                </ng-container>
-              </div>
-            </article>
-          </div>
-
-          <p *ngIf="!arrangementRows.length" class="hint">
-            Add a section below, or reset the order.
-          </p>
-
-          <details class="arrangement-add-menu">
-            <summary>Add a verse or chorus</summary>
-
-            <div>
-              <button
-                *ngFor="let block of arrangementBlocks"
-                type="button"
-                (click)="addArrangementPart(block.id)"
-              >
-                + {{ block.label }}
-              </button>
-            </div>
-          </details>
-
-          <p
-            *ngIf="arrangementError"
-            class="arrangement-error"
-            role="alert"
-          >
-            {{ arrangementError }}
-          </p>
-        </section>
-        <details
-          class="advanced-directions"
-          *ngIf="editDraft.kind !== 'prayer'"
-        >
-          <summary>Whole-song and other directions</summary>
-          <h3>Automatic musical directions</h3>
-          <p class="hint">
-            Match labels to the lyrics, such as Verse 1 or Chorus. Projection
-            entering that section applies its instructions. Use Whole song for
-            directions applied when projection starts. Relative changes apply
-            once per song visit.
-          </p>
-          <details
-            class="step-editor"
-            *ngFor="let step of editDraft.steps; let i = index"
-          >
-            <summary>
-              <strong>{{ step.label || 'New section' }}</strong>
-
-              <span>
-      {{
-                  step.instruction || step.keyAction !== 'keep'
-                    ? 'Directions configured'
-                    : 'Add directions'
-                }}
-    </span>
-            </summary>
-
-            <p
-              class="step-lyrics"
-              *ngIf="lyricsForStep(step.label) as lyrics"
-            >
-              {{ lyrics }}
-            </p>
-            <div class="actions">
-              <b>Step {{ i + 1 }}</b
-              ><button
-                type="button"
-                (click)="moveStep(i, -1)"
-                [disabled]="i === 0"
-              >
-                ↑</button
-              ><button
-                type="button"
-                (click)="moveStep(i, 1)"
-                [disabled]="i === editDraft.steps.length - 1"
-              >
-                ↓</button
-              ><button
-                type="button"
-                (click)="editDraft.steps.splice(i, 1)"
-                aria-label="Remove step"
-              >
-                ×
-              </button>
-            </div>
-            <label
-              >Label<input
-                [name]="'label' + i"
-                [(ngModel)]="step.label"
-                placeholder="Verse 1, Chorus, Bridge…"
-                required
-            /></label>
-            <label
-              >Musicians’ direction<input
-                [name]="'instruction' + i"
-                [(ngModel)]="step.instruction"
-                placeholder="Mellow, build, break it down…"
-            /></label>
-            <label
-              >Key action<select
-                [name]="'action' + i"
-                [(ngModel)]="step.keyAction"
-              >
-                <option value="keep">Keep current key</option>
-                <option value="set">Set key</option>
-                <option value="up">Up one semitone (once)</option>
-                <option value="down">Down one semitone (once)</option>
-              </select></label
-            >
-            <label *ngIf="step.keyAction === 'set'"
-              >Key<select [name]="'stepKey' + i" [(ngModel)]="step.key">
-                <option *ngFor="let key of keys" [value]="key">
-                  {{ key }}
-                </option>
-              </select></label
-            >
-          </details>
-          <button type="button" (click)="addStep()">
-            + Add step
-          </button>
-          </details>
-  </div>
-        <footer class="edit-footer">
-  <span
-    *ngIf="!realtime.canSend"
-    class="editor-connection-notice"
-    role="status"
-  >
-    Reconnect to save. Keep this editor open.
-  </span>
-
-          <button type="button" (click)="cancelSongEdit()">
-            Cancel
-          </button>
-
-          <button
-            type="submit"
-            class="primary"
+              <footer class="edit-footer">
+                @if (!realtime.canSend) {
+                  <span
+                    class="editor-connection-notice"
+                    role="status"
+                    >
+                    Reconnect to save. Keep this editor open.
+                  </span>
+                }
+                <button type="button" (click)="cancelSongEdit()">
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  class="primary"
             [disabled]="
       !realtime.canSend ||
       saving ||
       !editDraft.title.trim()
     "
-          >
-            {{ editDraft.kind === 'prayer' ? 'Save prayer' : 'Save arrangement' }}
-          </button>
-        </footer>
-      </form>
-    </section>
-  </div>
+                  >
+                  {{ editDraft.kind === 'prayer' ? 'Save prayer' : 'Save arrangement' }}
+                </button>
+              </footer>
+            </form>
+          </section>
+        </div>
+      }

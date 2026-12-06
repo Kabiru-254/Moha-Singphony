@@ -1,76 +1,82 @@
-<div
-  *ngIf="!isProjectionOutput && !display.presentingHere()"
-  class="connection-strip"
-  role="status"
-  aria-live="polite"
->
-  <span> {{ realtime.mode() }} · Room: {{ realtime.room() }} </span>
-
-  <ng-container *ngIf="realtime.error(); else connectionStatus">
-    <strong class="connection-error">
-      {{ realtime.error() }}
-    </strong>
-  </ng-container>
-
-  <ng-template #connectionStatus>
-    <strong *ngIf="!realtime.connected()">
-      Disconnected — live controls paused
-    </strong>
-
-    <strong *ngIf="realtime.connected() && !realtime.ready()">
-      Loading service…
-    </strong>
-
-    <strong *ngIf="realtime.connected() && realtime.ready()">
-      {{ realtime.pending() > 0 ? "Connected · Saving…" : "Connected · Saved" }}
-    </strong>
-  </ng-template>
-
-  <button
-    *ngIf="realtime.failed()"
-    type="button"
-    [disabled]="!realtime.connected() || realtime.pending() > 0"
-    (click)="realtime.retry()"
-  >
-    Retry save
-  </button>
-  <button type="button" (click)="awake.enterStandby()">Standby</button>
-</div>
+@if (!isProjectionOutput && !display.presentingHere()) {
+  <div
+    class="connection-strip"
+    role="status"
+    aria-live="polite"
+    >
+    <span> {{ realtime.mode() }} · Room: {{ realtime.room() }} </span>
+    @if (realtime.error()) {
+      <strong class="connection-error">
+        {{ realtime.error() }}
+      </strong>
+    } @else {
+      @if (!realtime.connected()) {
+        <strong>
+          Disconnected — live controls paused
+        </strong>
+      }
+      @if (realtime.connected() && !realtime.ready()) {
+        <strong>
+          Loading service…
+        </strong>
+      }
+      @if (realtime.connected() && realtime.ready()) {
+        <strong>
+          {{ realtime.pending() > 0 ? "Connected · Saving…" : "Connected · Saved" }}
+        </strong>
+      }
+    }
+    @if (realtime.failed()) {
+      <button
+        type="button"
+        [disabled]="!realtime.connected() || realtime.pending() > 0"
+        (click)="realtime.retry()"
+        >
+        Retry save
+      </button>
+    }
+    <button type="button" (click)="awake.enterStandby()">Standby</button>
+  </div>
+}
 
 <router-outlet></router-outlet>
 
-<div
-  *ngIf="
+@if (
+  !isProjectionOutput &&
+  !display.presentingHere() &&
+  awake.standby() &&
+  !inbox.active()
+  ) {
+  <div
+    class="standby-screen"
+    (click)="awake.standby.set(false)"
+    >
+    <div class="standby-orb" aria-hidden="true"></div>
+    <h1>MOHA Singphony</h1>
+    <p>Connected · {{ realtime.room() }}</p>
+    <button (click)="awake.standby.set(false)">Return to service</button>
+  </div>
+}
+@if (inbox.active(); as alert) {
+  @if (
     !isProjectionOutput &&
     !display.presentingHere() &&
-    awake.standby() &&
-    !inbox.active()
-  "
-  class="standby-screen"
-  (click)="awake.standby.set(false)"
->
-  <div class="standby-orb" aria-hidden="true"></div>
-  <h1>MOHA Singphony</h1>
-  <p>Connected · {{ realtime.room() }}</p>
-  <button (click)="awake.standby.set(false)">Return to service</button>
-</div>
-<ng-container *ngIf="inbox.active() as alert">
-  <div
-    *ngIf="
-      !isProjectionOutput &&
-      !display.presentingHere() &&
-      inbox.role() !== 'MUSICIAN'
-    "
-    class="service-alert"
-    [class.alternate]="inbox.pulse() % 2 === 0"
-    [class.urgent]="inbox.urgency() > 1"
-    role="alert"
-    aria-atomic="true"
-  >
-    <div class="alert-card">
-      <small>FROM {{ alert.sender.split("_").join(" ") }}</small>
-      <strong>{{ inbox.text(alert) }}</strong
-      ><span *ngIf="inbox.urgency() > 1">REPEATED {{ inbox.urgency() }}×</span>
+    inbox.role() !== 'MUSICIAN'
+    ) {
+    <div
+      class="service-alert"
+      [class.alternate]="inbox.pulse() % 2 === 0"
+      [class.urgent]="inbox.urgency() > 1"
+      role="alert"
+      aria-atomic="true"
+      >
+      <div class="alert-card">
+        <small>FROM {{ alert.sender.split("_").join(" ") }}</small>
+        <strong>{{ inbox.text(alert) }}</strong
+          >@if (inbox.urgency() > 1) {
+          <span>REPEATED {{ inbox.urgency() }}×</span>
+        }
+      </div>
     </div>
-  </div>
-</ng-container>
+  }
+}

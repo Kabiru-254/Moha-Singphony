@@ -17,15 +17,15 @@ import { outputFingerprint, outputText } from './projection-display.service';
 @Component({
   standalone: true,
   imports: [CommonModule, LyricCanvasComponent],
-  template: `<ng-container *ngIf="vm$ | async as vm">
-    <app-lyric-canvas
-      [text]="vm.text"
-      [state]="vm.state"
-      [options]="vm.options"
-      [attr.data-frame]="vm.fingerprint"
-      [identifyRoom]="identifying ? realtime.room() : ''"
-    ></app-lyric-canvas>
-  </ng-container>`,
+  template: `@if (vm$ | async; as vm) {
+  <app-lyric-canvas
+    [text]="vm.text"
+    [state]="vm.state"
+    [options]="vm.options"
+    [attr.data-frame]="vm.fingerprint"
+    [identifyRoom]="identifying ? realtime.room() : ''"
+  ></app-lyric-canvas>
+}`,
   styles: [
     `
       :host {

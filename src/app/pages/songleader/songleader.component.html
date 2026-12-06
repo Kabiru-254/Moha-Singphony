@@ -2,7 +2,7 @@
 <details
   class="leader-profile-toggle"
   [open]="!catalogue.activeLeader()"
->
+  >
   <summary>
     <span>
       Leading:
@@ -20,14 +20,14 @@
 <fieldset
   class="live-page"
   [disabled]="!realtime.canSend || !catalogue.activeLeader()"
->
+  >
   <header class="leader-header">
     <a
       routerLink="/role-selection"
       queryParamsHandling="preserve"
       class="brand"
       aria-label="Musify home"
-    >
+      >
       <span class="logo" aria-hidden="true">M</span>
 
       <span class="brand-copy">
@@ -40,7 +40,7 @@
       routerLink="/song-list-creation"
       queryParamsHandling="preserve"
       class="setlists-link"
-    >
+      >
       <span class="material-icons" aria-hidden="true">
         queue_music
       </span>
@@ -65,25 +65,26 @@
         type="button"
         class="find-song primary"
         (click)="chooseCatalogueSong()"
-      >
+        >
         <span class="material-icons" aria-hidden="true">search</span>
         Find a song
       </button>
 
-      <button
-        *ngIf="!broadcastId"
-        type="button"
-        class="prayer-button"
-        (click)="state?.isPrayer ? finishPrayer() : pray()"
-      >
-        {{ state?.isPrayer ? 'Finish prayer' : 'Prayer' }}
-      </button>
+      @if (!broadcastId) {
+        <button
+          type="button"
+          class="prayer-button"
+          (click)="state?.isPrayer ? finishPrayer() : pray()"
+          >
+          {{ state?.isPrayer ? 'Finish prayer' : 'Prayer' }}
+        </button>
+      }
 
       <details
         #serviceMenu
         class="service-menu"
         (keydown.escape)="serviceMenu.open = false; menuSummary.focus()"
-      >
+        >
         <summary #menuSummary aria-label="More song actions">
           <span class="material-icons" aria-hidden="true">
             more_horiz
@@ -92,77 +93,86 @@
         </summary>
 
         <div class="service-menu-content">
-          <button
-            *ngIf="!broadcastId && songs.suspended"
-            type="button"
-            (click)="serviceMenu.open = false; resume()"
-          >
-            Resume setlist
-          </button>
+          @if (!broadcastId && songs.suspended) {
+            <button
+              type="button"
+              (click)="serviceMenu.open = false; resume()"
+              >
+              Resume setlist
+            </button>
+          }
 
-          <button
-            *ngIf="broadcastId"
-            type="button"
-            (click)="serviceMenu.open = false; adhoc()"
-          >
-            Leave setlist
-            <small>Keep the current key</small>
-          </button>
+          @if (broadcastId) {
+            <button
+              type="button"
+              (click)="serviceMenu.open = false; adhoc()"
+              >
+              Leave setlist
+              <small>Keep the current key</small>
+            </button>
+          }
 
-          <button
-            *ngIf="state?.song || state?.currentKey"
-            type="button"
-            class="danger-text"
-            (click)="serviceMenu.open = false; stopSong()"
-          >
-            Stop song
-            <small>Clear the song and key</small>
-          </button>
+          @if (state?.song || state?.currentKey) {
+            <button
+              type="button"
+              class="danger-text"
+              (click)="serviceMenu.open = false; stopSong()"
+              >
+              Stop song
+              <small>Clear the song and key</small>
+            </button>
+          }
 
           <a
             routerLink="/catalogue"
             queryParamsHandling="preserve"
             (click)="serviceMenu.open = false"
-          >
+            >
             Catalogue &amp; my keys
           </a>
         </div>
       </details>
     </section>
 
-    <p *ngIf="catalogueNotice" class="notice" role="alert">
-      {{ catalogueNotice }}
-    </p>
+    @if (catalogueNotice) {
+      <p class="notice" role="alert">
+        {{ catalogueNotice }}
+      </p>
+    }
 
     <section class="now-playing" aria-label="Current song">
       <div class="song-context">
         <span class="eyebrow">
           {{
-            state?.isPrayer
-              ? 'Prayer'
-              : state?.currentSection || 'Live Direction'
+          state?.isPrayer
+          ? 'Prayer'
+          : state?.currentSection || 'Live Direction'
           }}
         </span>
 
         <h1>
           {{
-            state?.isPrayer
-              ? 'Prayer'
-              : state?.song?.title || 'Ready to lead'
+          state?.isPrayer
+          ? 'Prayer'
+          : state?.song?.title || 'Ready to lead'
           }}
         </h1>
 
-        <p *ngIf="state?.isPrayer">
-          {{
+        @if (state?.isPrayer) {
+          <p>
+            {{
             state?.song?.title
-              ? 'Play ' + state?.song?.title + ' softly.'
-              : 'Accompany softly during prayer.'
-          }}
-        </p>
+            ? 'Play ' + state?.song?.title + ' softly.'
+            : 'Accompany softly during prayer.'
+            }}
+          </p>
+        }
 
-        <p *ngIf="!state?.song && !state?.isPrayer">
-          Find a song, choose a key or send a cue.
-        </p>
+        @if (!state?.song && !state?.isPrayer) {
+          <p>
+            Find a song, choose a key or send a cue.
+          </p>
+        }
       </div>
 
       <div class="key-display">
@@ -170,23 +180,25 @@
         <strong>{{ state?.currentKey || '—' }}</strong>
       </div>
 
-      <details
-        *ngIf="state?.song?.notes"
-        class="song-notes"
-        [open]="!mobileView"
-      >
-        <summary>Song notes</summary>
-        <p>{{ state?.song?.notes }}</p>
-      </details>
+      @if (state?.song?.notes) {
+        <details
+          class="song-notes"
+          [open]="!mobileView"
+          >
+          <summary>Song notes</summary>
+          <p>{{ state?.song?.notes }}</p>
+        </details>
+      }
 
-      <div *ngIf="nextSong" class="up-next">
-        <small>
-          {{ songs.nextOverride ? 'NEXT · OVERRIDE' : 'UP NEXT' }}
-        </small>
-
-        <strong>{{ nextSong.title }}</strong>
-        <span>{{ nextSong.liveKey }}</span>
-      </div>
+      @if (nextSong) {
+        <div class="up-next">
+          <small>
+            {{ songs.nextOverride ? 'NEXT · OVERRIDE' : 'UP NEXT' }}
+          </small>
+          <strong>{{ nextSong.title }}</strong>
+          <span>{{ nextSong.liveKey }}</span>
+        </div>
+      }
     </section>
 
     <section class="panel key-section" aria-labelledby="key-heading">
@@ -196,16 +208,17 @@
       </div>
 
       <div class="keys">
-        <button
-          *ngFor="let key of keys"
-          type="button"
-          [class.active]="state?.currentKey === key"
-          [attr.aria-pressed]="state?.currentKey === key"
-          [attr.aria-label]="'Set key to ' + key"
-          (click)="setKey(key)"
-        >
-          {{ key }}
-        </button>
+        @for (key of keys; track key) {
+          <button
+            type="button"
+            [class.active]="state?.currentKey === key"
+            [attr.aria-pressed]="state?.currentKey === key"
+            [attr.aria-label]="'Set key to ' + key"
+            (click)="setKey(key)"
+            >
+            {{ key }}
+          </button>
+        }
       </div>
 
       <div class="key-actions">
@@ -215,7 +228,7 @@
           aria-label="Transpose down one semitone"
           [disabled]="!state?.currentKey || state?.currentKey === '?'"
           (click)="transpose(-1)"
-        >
+          >
           <strong>−1</strong>
           <span>Semitone</span>
         </button>
@@ -226,7 +239,7 @@
           aria-label="Transpose up one semitone"
           [disabled]="!state?.currentKey || state?.currentKey === '?'"
           (click)="transpose(1)"
-        >
+          >
           <strong>+1</strong>
           <span>Semitone</span>
         </button>
@@ -245,128 +258,126 @@
       </div>
 
       <div class="cues">
-        <button
-          *ngFor="let item of cues"
-          type="button"
-          [class.active-cue]="activeCue === item"
-          (click)="cue(item)"
-        >
-          {{ item }}
-        </button>
+        @for (item of cues; track item) {
+          <button
+            type="button"
+            [class.active-cue]="activeCue === item"
+            (click)="cue(item)"
+            >
+            {{ item }}
+          </button>
+        }
       </div>
     </section>
 
     <!-- The running order stays directly below the musical controls. -->
-    <section
-      *ngIf="broadcast as liveSetlist"
-      class="panel navigation"
-      aria-labelledby="setlist-heading"
-    >
-      <div class="section-heading">
-        <div class="heading-copy">
-          <span class="eyebrow">Live setlist</span>
-          <h2 id="setlist-heading">{{ liveSetlist.name }}</h2>
-        </div>
-
-        <a
-          routerLink="/song-list-creation"
-          queryParamsHandling="preserve"
-          class="text-link"
+    @if (broadcast; as liveSetlist) {
+      <section
+        class="panel navigation"
+        aria-labelledby="setlist-heading"
         >
-          Edit
-        </a>
-      </div>
-
-      <div class="nav-buttons">
-        <button
-          type="button"
+        <div class="section-heading">
+          <div class="heading-copy">
+            <span class="eyebrow">Live setlist</span>
+            <h2 id="setlist-heading">{{ liveSetlist.name }}</h2>
+          </div>
+          <a
+            routerLink="/song-list-creation"
+            queryParamsHandling="preserve"
+            class="text-link"
+            >
+            Edit
+          </a>
+        </div>
+        <div class="nav-buttons">
+          <button
+            type="button"
           [disabled]="
             !liveSetlist.songs.length ||
             liveSetlist.songs[0].entryId === songs.activeEntryId
           "
-          (click)="previous()"
-        >
-          <span class="material-icons" aria-hidden="true">
-            skip_previous
-          </span>
-          Previous
-        </button>
-
-        <button
-          type="button"
-          class="primary"
-          [disabled]="!nextSong"
-          (click)="next()"
-        >
-          Next
-          <span class="material-icons" aria-hidden="true">
-            skip_next
-          </span>
-        </button>
-      </div>
-
-      <div class="setlist-songs">
-        <section
-          *ngFor="let section of liveSetlist.sections"
-          class="live-section"
-        >
-          <h3>{{ section.name }}</h3>
-
+            (click)="previous()"
+            >
+            <span class="material-icons" aria-hidden="true">
+              skip_previous
+            </span>
+            Previous
+          </button>
           <button
-            *ngFor="let song of section.songs; let index = index"
             type="button"
-            [class.current]="song.entryId === songs.activeEntryId"
+            class="primary"
+            [disabled]="!nextSong"
+            (click)="next()"
+            >
+            Next
+            <span class="material-icons" aria-hidden="true">
+              skip_next
+            </span>
+          </button>
+        </div>
+        <div class="setlist-songs">
+          @for (section of liveSetlist.sections; track section) {
+            <section
+              class="live-section"
+              >
+              <h3>{{ section.name }}</h3>
+              @for (song of section.songs; track song; let index = $index) {
+                <button
+                  type="button"
+                  [class.current]="song.entryId === songs.activeEntryId"
             [attr.aria-current]="
               song.entryId === songs.activeEntryId ? 'true' : null
             "
-            (click)="selectSong(song)"
-          >
-            <span>{{ index + 1 }}. {{ song.title }}</span>
-            <strong>{{ song.liveKey }}</strong>
-          </button>
-        </section>
-      </div>
-
-      <details class="next-settings">
-        <summary>Change what comes next</summary>
-
-        <label>
-          Up next
-          <select
-            [ngModel]="songs.nextOverride"
-            (ngModelChange)="setUpNext($event)"
-          >
-            <option [ngValue]="null">Follow setlist order</option>
-
-            <optgroup
-              *ngFor="let section of liveSetlist.sections"
-              [label]="section.name"
-            >
-              <option
-                *ngFor="let song of section.songs; let index = index"
-                [ngValue]="song.entryId"
+                  (click)="selectSong(song)"
+                  >
+                  <span>{{ index + 1 }}. {{ song.title }}</span>
+                  <strong>{{ song.liveKey }}</strong>
+                </button>
+              }
+            </section>
+          }
+        </div>
+        <details class="next-settings">
+          <summary>Change what comes next</summary>
+          <label>
+            Up next
+            <select
+              [ngModel]="songs.nextOverride"
+              (ngModelChange)="setUpNext($event)"
               >
-                {{ index + 1 }}. {{ song.title }} · {{ song.liveKey }}
-              </option>
-            </optgroup>
-          </select>
-        </label>
-
-        <button
-          *ngIf="songs.nextOverride"
-          type="button"
-          (click)="setUpNext(null)"
-        >
-          Return to setlist order
-        </button>
-      </details>
-    </section>
+              <option [ngValue]="null">Follow setlist order</option>
+              @for (section of liveSetlist.sections; track section) {
+                <optgroup
+                  [label]="section.name"
+                  >
+                  @for (song of section.songs; track song; let index = $index) {
+                    <option
+                      [ngValue]="song.entryId"
+                      >
+                      {{ index + 1 }}. {{ song.title }} · {{ song.liveKey }}
+                    </option>
+                  }
+                </optgroup>
+              }
+            </select>
+          </label>
+          @if (songs.nextOverride) {
+            <button
+              type="button"
+              (click)="setUpNext(null)"
+              >
+              Return to setlist order
+            </button>
+          }
+        </details>
+      </section>
+    }
 
     <div class="secondary-panels">
       <details
         class="panel disclosure sound-requests"
         [open]="!mobileView"
-      >
+        >
         <summary>
           <span class="summary-copy">
             <strong>Sound requests</strong>
@@ -377,14 +388,15 @@
 
         <div class="disclosure-body">
           <div class="sound-cues">
-            <button
-              *ngFor="let item of soundCues"
-              type="button"
-              [class.active-cue]="activeCue === item"
-              (click)="sendSoundCue(item)"
-            >
-              {{ item }}
-            </button>
+            @for (item of soundCues; track item) {
+              <button
+                type="button"
+                [class.active-cue]="activeCue === item"
+                (click)="sendSoundCue(item)"
+                >
+                {{ item }}
+              </button>
+            }
           </div>
         </div>
       </details>
@@ -392,7 +404,7 @@
       <details
         class="panel disclosure custom-message"
         [open]="!mobileView"
-      >
+        >
         <summary>
           <span class="summary-copy">
             <strong>Message the team</strong>
@@ -421,77 +433,81 @@
               class="recipient-options"
               role="group"
               aria-labelledby="recipient-heading"
-            >
-              <label
-                *ngFor="let recipient of recipients"
-                class="recipient-chip"
-                [class.selected]="customRecipients.includes(recipient.value)"
               >
-                <input
-                  type="checkbox"
-                  [checked]="customRecipients.includes(recipient.value)"
-                  (change)="toggleRecipient(recipient.value)"
-                />
-                <span>{{ recipient.label }}</span>
-              </label>
+              @for (recipient of recipients; track recipient) {
+                <label
+                  class="recipient-chip"
+                  [class.selected]="customRecipients.includes(recipient.value)"
+                  >
+                  <input
+                    type="checkbox"
+                    [checked]="customRecipients.includes(recipient.value)"
+                    (change)="toggleRecipient(recipient.value)"
+                    />
+                  <span>{{ recipient.label }}</span>
+                </label>
+              }
             </div>
 
-            <small *ngIf="!customRecipients.length">
-              Choose at least one recipient.
-            </small>
+            @if (!customRecipients.length) {
+              <small>
+                Choose at least one recipient.
+              </small>
+            }
 
             <button
               type="submit"
               class="primary"
               [disabled]="!customText.trim() || !customRecipients.length"
-            >
+              >
               Send message
             </button>
           </form>
         </div>
       </details>
 
-      <details
-        *ngIf="!state?.isPrayer && projectionSteps.length"
-        class="panel disclosure projection-requests"
-        [open]="!mobileView"
-      >
-        <summary>
-          <span class="summary-copy">
-            <strong>Direct projection</strong>
-            <small>Request a verse or chorus</small>
-          </span>
-          <span class="disclosure-arrow" aria-hidden="true">⌄</span>
-        </summary>
-
-        <div class="disclosure-body">
-          <p class="helper">
-            These ask projection to move; they do not advance the song.
-          </p>
-
-          <div class="song-steps">
-            <button
-              *ngFor="let item of projectionSteps"
-              type="button"
-              [class.selected]="state?.activeStepId === item.id"
-              [attr.aria-label]="'Request projection: ' + item.label"
-              (click)="step(item.id)"
-            >
-              <strong>
-                {{
-                  item.label.toLowerCase().startsWith('chorus')
+      @if (!state?.isPrayer && projectionSteps.length) {
+        <details
+          class="panel disclosure projection-requests"
+          [open]="!mobileView"
+          >
+          <summary>
+            <span class="summary-copy">
+              <strong>Direct projection</strong>
+              <small>Request a verse or chorus</small>
+            </span>
+            <span class="disclosure-arrow" aria-hidden="true">⌄</span>
+          </summary>
+          <div class="disclosure-body">
+            <p class="helper">
+              These ask projection to move; they do not advance the song.
+            </p>
+            <div class="song-steps">
+              @for (item of projectionSteps; track item) {
+                <button
+                  type="button"
+                  [class.selected]="state?.activeStepId === item.id"
+                  [attr.aria-label]="'Request projection: ' + item.label"
+                  (click)="step(item.id)"
+                  >
+                  <strong>
+                    {{
+                    item.label.toLowerCase().startsWith('chorus')
                     ? 'Chorus again'
                     : item.label
-                }}
-              </strong>
-
-              <small *ngIf="item.instruction">
-                {{ item.instruction }}
-              </small>
-            </button>
+                    }}
+                  </strong>
+                  @if (item.instruction) {
+                    <small>
+                      {{ item.instruction }}
+                    </small>
+                  }
+                </button>
+              }
+            </div>
           </div>
-        </div>
-      </details>
+        </details>
+      }
 
       <details class="panel disclosure" [open]="!mobileView">
         <summary>
@@ -504,14 +520,15 @@
 
         <div class="disclosure-body">
           <div class="deacon-cues">
-            <button
-              *ngFor="let item of deaconCues"
-              type="button"
-              [class.active-cue]="activeCue === item"
-              (click)="sendDeaconCue(item)"
-            >
-              {{ item }}
-            </button>
+            @for (item of deaconCues; track item) {
+              <button
+                type="button"
+                [class.active-cue]="activeCue === item"
+                (click)="sendDeaconCue(item)"
+                >
+                {{ item }}
+              </button>
+            }
           </div>
         </div>
       </details>
@@ -530,39 +547,41 @@
         </div>
       </details>
 
-      <details
-        *ngIf="inbox.recent().length"
-        class="panel disclosure recent"
-        [open]="!mobileView"
-      >
-        <summary>
-          <span class="summary-copy">
-            <strong>Recent incoming</strong>
-            <small>{{ inbox.recent().length }} messages</small>
-          </span>
-          <span class="disclosure-arrow" aria-hidden="true">⌄</span>
-        </summary>
-
-        <div class="disclosure-body">
-          <article *ngFor="let message of inbox.recent()">
-            <strong>{{ message.sender.split('_').join(' ') }}</strong>
-            <p>{{ messageText(message) }}</p>
-          </article>
-        </div>
-      </details>
+      @if (inbox.recent().length) {
+        <details
+          class="panel disclosure recent"
+          [open]="!mobileView"
+          >
+          <summary>
+            <span class="summary-copy">
+              <strong>Recent incoming</strong>
+              <small>{{ inbox.recent().length }} messages</small>
+            </span>
+            <span class="disclosure-arrow" aria-hidden="true">⌄</span>
+          </summary>
+          <div class="disclosure-body">
+            @for (message of inbox.recent(); track message) {
+              <article>
+                <strong>{{ message.sender.split('_').join(' ') }}</strong>
+                <p>{{ messageText(message) }}</p>
+              </article>
+            }
+          </div>
+        </details>
+      }
 
       <details
         class="panel disclosure end-service"
         [open]="!mobileView || remaining !== null"
-      >
+        >
         <summary>
           <span class="summary-copy">
             <strong>End service</strong>
             <small>
               {{
-                remaining !== null
-                  ? 'Closing · ' + remaining + ' seconds'
-                  : 'Groove and closing countdown'
+              remaining !== null
+              ? 'Closing · ' + remaining + ' seconds'
+              : 'Groove and closing countdown'
               }}
             </small>
           </span>
@@ -572,7 +591,7 @@
         <div class="disclosure-body">
           <p class="helper">Play groove at your discretion until done.</p>
 
-          <ng-container *ngIf="remaining === null; else closingCountdown">
+          @if (remaining === null) {
             <label>
               Countdown in seconds
               <input
@@ -581,37 +600,33 @@
                 max="600"
                 step="1"
                 [(ngModel)]="endSeconds"
-              />
+                />
             </label>
-
             <button
               type="button"
               class="closing-button"
               [disabled]="!endSeconds || endSeconds < 1 || endSeconds > 600"
               (click)="endService()"
-            >
+              >
               Start closing countdown
             </button>
-          </ng-container>
-
-          <ng-template #closingCountdown>
+          } @else {
             <strong class="countdown">
               {{
-                remaining === 0
-                  ? 'Finishing service…'
-                  : 'Ending in ' + remaining + ' seconds'
+              remaining === 0
+              ? 'Finishing service…'
+              : 'Ending in ' + remaining + ' seconds'
               }}
             </strong>
-
             <p class="helper">
               Broadcasting will stop and screens will return Home.
               Saved setlists remain available.
             </p>
-
             <button type="button" (click)="cancelEnding()">
               Cancel countdown
             </button>
-          </ng-template>
+          }
+
         </div>
       </details>
     </div>
