@@ -34,7 +34,7 @@
     "@angular/compiler-cli": "^21.2.27",
     "@types/jasmine": "~5.1.0",
     "autoprefixer": "^10.4.20",
-    "firebase-tools": "^14.12.0",
+    "firebase-tools": "^15.38.1",
     "jasmine-core": "~5.4.0",
     "karma": "~6.4.0",
     "karma-chrome-launcher": "~3.2.0",
@@ -44,5 +44,10 @@
     "postcss": "^8.5.1",
     "tailwindcss": "^3.4.17",
     "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "1.14.7"
+    }
   }
 }

@@ -4,8 +4,6 @@ import {
   OnChanges,
 } from '@angular/core';
 
-
-
 import {
   FitDisplayDirective,
 } from '../shared/directives/fit-display.directive';
@@ -132,7 +130,7 @@ import {
             </div>
           }
         }
-    
+
       </div>
     </div>
     `,
