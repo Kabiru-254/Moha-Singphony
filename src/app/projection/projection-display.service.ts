@@ -187,19 +187,46 @@ export class ProjectionDisplayService implements OnDestroy {
     );
   }
   async fullscreenOutput() {
-    if (!this.output || this.output.closed) return;
+    const output = this.output;
+
+    if (!output || output.closed) return;
+
     try {
-      const element = this.output.document.documentElement;
-      const request = element.requestFullscreen.bind(element) as (options?: {
-        screen?: OutputScreen;
-      }) => Promise<void>;
-      await request(this.lastScreen ? { screen: this.lastScreen } : undefined);
-      this.notice.set(
-        'Fullscreen requested. Confirm the lyrics input with the technical team.',
-      );
+      const outputDocument = output.document;
+
+      if (outputDocument.fullscreenElement) {
+        this.notice.set('Lyrics output is fullscreen.');
+        return;
+      }
+
+      const element = outputDocument.documentElement;
+
+      if (typeof element.requestFullscreen !== 'function') {
+        this.notice.set(
+          'Fullscreen is unavailable through this browser. ' +
+          'Select the lyrics window and use the browser fullscreen shortcut.',
+        );
+        return;
+      }
+
+      const request = element.requestFullscreen.bind(element) as (
+        options?: {
+          navigationUI?: 'auto' | 'hide' | 'show';
+          screen?: OutputScreen;
+        },
+      ) => Promise<void>;
+
+      await request({
+        navigationUI: 'hide',
+        ...(this.lastScreen ? { screen: this.lastScreen } : {}),
+      });
+
+      this.notice.set('Lyrics output is fullscreen.');
     } catch {
       this.notice.set(
-        'Fullscreen needs a user gesture in the output window. Double-click that window, or use its browser fullscreen shortcut.',
+        'The browser blocked fullscreen. For automatic fullscreen, ' +
+        'configure this laptop to allow it for Musify. ' +
+        'For this session, double-click inside the lyrics window or press F11 there.',
       );
     }
   }
@@ -238,9 +265,12 @@ export class ProjectionDisplayService implements OnDestroy {
     )
       return;
     this.receipt.set({ ...data, at: Date.now() });
-    if (!this.fullscreenAttempted && this.lastScreen) {
+    if (!this.fullscreenAttempted) {
       this.fullscreenAttempted = true;
-      void this.fullscreenOutput();
+2
+      if (!data.fullscreen) {
+        void this.fullscreenOutput();
+      }
     }
   };
   ngOnDestroy() {

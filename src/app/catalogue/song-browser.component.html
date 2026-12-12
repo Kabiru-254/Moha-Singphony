@@ -2,46 +2,48 @@
   class="browser"
   [class.is-modal]="!!dialog"
   [class.detail-open]="!!detail"
->
+  >
   <header class="browser-header">
     <div class="heading-copy">
-      <button
-        *ngIf="detail"
-        type="button"
-        class="back-button"
-        [disabled]="busy"
-        (click)="backToResults()"
-      >
-        ← Back to results
-      </button>
+      @if (detail) {
+        <button
+          type="button"
+          class="back-button"
+          [disabled]="busy"
+          (click)="backToResults()"
+          >
+          ← Back to results
+        </button>
+      }
 
       <h1>
         {{
-          detail
-            ? pickingKey
-              ? "Choose a key"
-              : "Song details"
-            : mode === "project"
-              ? "Find & project"
-              : mode === "manage"
-                ? "Manage catalogue"
-                : mode === "setlist"
-                  ? "Add a song"
-                  : "Find a song"
+        detail
+        ? pickingKey
+        ? "Choose a key"
+        : "Song details"
+        : mode === "project"
+        ? "Find & project"
+        : mode === "manage"
+        ? "Manage catalogue"
+        : mode === "setlist"
+        ? "Add a song"
+        : "Find a song"
         }}
       </h1>
     </div>
 
-    <button
-      *ngIf="dialog"
-      type="button"
-      class="close-button"
-      aria-label="Close song catalogue"
-      [disabled]="busy"
-      (click)="dialog.close()"
-    >
-      ×
-    </button>
+    @if (dialog) {
+      <button
+        type="button"
+        class="close-button"
+        aria-label="Close song catalogue"
+        [disabled]="busy"
+        (click)="dialog.close()"
+        >
+        ×
+      </button>
+    }
   </header>
 
   <div class="search-controls">
@@ -53,20 +55,20 @@
         autocomplete="off"
         [ngModel]="query()"
         (ngModelChange)="setQuery($event)"
-      />
+        />
 
       <span
         class="material-icons"
         aria-hidden="true"
-      >
-      search
-    </span>
+        >
+        search
+      </span>
     </label>
 
     <label class="all-books-switch">
-    <span class="switch-label">
-      All songbooks
-    </span>
+      <span class="switch-label">
+        All songbooks
+      </span>
 
       <input
         type="checkbox"
@@ -75,7 +77,7 @@
         [checked]="catalogue.allBooksEnabled()"
         [disabled]="!catalogue.books().length"
         (change)="catalogue.toggleAllBooks(); page.set(1)"
-      />
+        />
 
       <span
         class="switch-track"
@@ -85,12 +87,12 @@
       <span
         class="switch-state"
         aria-hidden="true"
-      >
-      {{ catalogue.allBooksEnabled() ? 'On' : 'Off' }}
-    </span>
+        >
+        {{ catalogue.allBooksEnabled() ? 'On' : 'Off' }}
+      </span>
     </label>
   </div>
-  
+
   <div class="scroll-area">
     <div class="search-extras">
       <details class="filters">
@@ -102,7 +104,7 @@
             <select
               [ngModel]="searchMode()"
               (ngModelChange)="searchMode.set($event); page.set(1)"
-            >
+              >
               <option value="phrase">Phrase</option>
               <option value="words">All words, any order</option>
             </select>
@@ -113,342 +115,355 @@
           </p>
 
           <div class="book-options">
-            <label *ngFor="let item of catalogue.books()">
-              <input
-                type="checkbox"
-                [checked]="catalogue.enabledBooks().includes(item.bookId)"
-                [disabled]="core(item.bookId)"
-                (change)="toggle(item.bookId, $event)"
-              />
-              {{ item.title }}
-            </label>
+            @for (item of catalogue.books(); track item) {
+              <label>
+                <input
+                  type="checkbox"
+                  [checked]="catalogue.enabledBooks().includes(item.bookId)"
+                  [disabled]="core(item.bookId)"
+                  (change)="toggle(item.bookId, $event)"
+                  />
+                {{ item.title }}
+              </label>
+            }
           </div>
         </div>
       </details>
 
-      <details
-        class="leader-options"
-        *ngIf="mode === 'live' || mode === 'setlist' || mode === 'manage'"
-        [open]="!catalogue.activeLeader()"
-      >
-        <summary>
-          {{
+      @if (mode === 'live' || mode === 'setlist' || mode === 'manage') {
+        <details
+          class="leader-options"
+          [open]="!catalogue.activeLeader()"
+          >
+          <summary>
+            {{
             catalogue.activeLeader()
-              ? "Leading: " + catalogue.activeLeader()?.name
-              : "Choose song leader"
-          }}
-        </summary>
+            ? "Leading: " + catalogue.activeLeader()?.name
+            : "Choose song leader"
+            }}
+          </summary>
+          <app-leader-profile></app-leader-profile>
+        </details>
+      }
 
-        <app-leader-profile></app-leader-profile>
-      </details>
-
-      <div class="catalogue-management" *ngIf="mode === 'manage'">
-        <button
-          type="button"
-          [disabled]="!catalogue.ready() || catalogue.loading()"
-          (click)="catalogue.refresh()"
-        >
-          {{
+      @if (mode === 'manage') {
+        <div class="catalogue-management">
+          <button
+            type="button"
+            [disabled]="!catalogue.ready() || catalogue.loading()"
+            (click)="catalogue.refresh()"
+            >
+            {{
             catalogue.loading()
-              ? "Importing…"
-              : catalogue.lastSync()
-                ? "Refresh from SongLib"
-                : "Import songbooks"
-          }}
-        </button>
-
-        <small *ngIf="catalogue.lastSync()">
-          Updated {{ catalogue.lastSync() | date: "mediumDate" }}
-        </small>
-
-        <p *ngIf="catalogue.loading() || catalogue.progress()" role="status">
-          {{ catalogue.progress() }}
-        </p>
-      </div>
+            ? "Importing…"
+            : catalogue.lastSync()
+            ? "Refresh from SongLib"
+            : "Import songbooks"
+            }}
+          </button>
+          @if (catalogue.lastSync()) {
+            <small>
+              Updated {{ catalogue.lastSync() | date: "mediumDate" }}
+            </small>
+          }
+          @if (catalogue.loading() || catalogue.progress()) {
+            <p role="status">
+              {{ catalogue.progress() }}
+            </p>
+          }
+        </div>
+      }
     </div>
 
-    <p class="error" *ngIf="catalogue.error() || error" role="alert">
-      {{ error || catalogue.error() }}
-    </p>
+    @if (catalogue.error() || error) {
+      <p class="error" role="alert">
+        {{ error || catalogue.error() }}
+      </p>
+    }
 
-    <p class="feedback" *ngIf="notice" role="status">
-      {{ notice }}
-    </p>
+    @if (notice) {
+      <p class="feedback" role="status">
+        {{ notice }}
+      </p>
+    }
 
     <div
       class="body"
       [class.has-detail]="!!detail"
       [class.choosing-key]="pickingKey"
-    >
+      >
       <section
         class="results"
         aria-label="Song search results"
         [attr.aria-busy]="searching()"
-      >
-        <p
-          class="empty-state"
-          *ngIf="!catalogue.ready() && !catalogue.songs().length"
         >
-          Loading songs…
-        </p>
-
-        <p
-          class="feedback"
-          *ngIf="!catalogue.ready() && catalogue.songs().length"
-        >
-          Checking for catalogue updates…
-        </p>
-
-        <p
-          class="empty-state"
-          *ngIf="catalogue.ready() && !catalogue.songs().length"
-        >
-          No songs yet. Open Manage catalogue to import the songbooks.
-        </p>
-
-        <p
-          class="empty-state"
-          *ngIf="catalogue.songs().length && !matches().length"
-        >
-          No matching songs. Try fewer words or adjust Filters.
-        </p>
-
-        <article *ngFor="let result of results(); trackBy: trackResult">
-          <ng-container *ngIf="result.song as song">
-            <button
-              type="button"
-              class="song"
-              [disabled]="busy || searching()"
-              (click)="select(song)"
+        @if (!catalogue.ready() && !catalogue.songs().length) {
+          <p
+            class="empty-state"
             >
-              <span class="song-copy">
-                <strong>{{ song.title }}</strong>
-                <small>{{ book(song.book) }} · {{ song.songNo }}</small>
-              </span>
+            Loading songs…
+          </p>
+        }
 
-              <span
-                class="key-badge"
-                *ngIf="
+        @if (!catalogue.ready() && catalogue.songs().length) {
+          <p
+            class="feedback"
+            >
+            Checking for catalogue updates…
+          </p>
+        }
+
+        @if (catalogue.ready() && !catalogue.songs().length) {
+          <p
+            class="empty-state"
+            >
+            No songs yet. Open Manage catalogue to import the songbooks.
+          </p>
+        }
+
+        @if (catalogue.songs().length && !matches().length) {
+          <p
+            class="empty-state"
+            >
+            No matching songs. Try fewer words or adjust Filters.
+          </p>
+        }
+
+        @for (result of results(); track trackResult($index, result)) {
+          <article>
+            @if (result.song; as song) {
+              <button
+                type="button"
+                class="song"
+                [disabled]="busy || searching()"
+                (click)="select(song)"
+                >
+                <span class="song-copy">
+                  <strong>{{ song.title }}</strong>
+                  <small>{{ book(song.book) }} · {{ song.songNo }}</small>
+                </span>
+                @if (
                   mode !== 'project' &&
                   mode !== 'browse' &&
                   catalogue.preferredKey(song.songId)
-                "
-              >
-                {{ catalogue.preferredKey(song.songId) }}
-              </span>
-
-              <span class="row-action">
-                {{
+                  ) {
+                  <span
+                    class="key-badge"
+                    >
+                    {{ catalogue.preferredKey(song.songId) }}
+                  </span>
+                }
+                <span class="row-action">
+                  {{
                   mode === "project"
-                    ? "Project"
-                    : mode === "live"
-                      ? catalogue.preferredKey(song.songId)
-                        ? "Broadcast"
-                        : "Choose key"
-                      : mode === "setlist"
-                        ? "Add"
-                        : "Open"
-                }}
-                <span aria-hidden="true">→</span>
-              </span>
-            </button>
+                  ? "Project"
+                  : mode === "live"
+                  ? catalogue.preferredKey(song.songId)
+                  ? "Broadcast"
+                  : "Choose key"
+                  : mode === "setlist"
+                  ? "Add"
+                  : "Open"
+                  }}
+                  <span aria-hidden="true">→</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="preview-button"
+                [disabled]="busy || searching()"
+                (click)="preview(song)"
+                [attr.aria-label]="'Preview lyrics for ' + song.title"
+                >
+                Preview
+              </button>
+            }
+          </article>
+        }
 
+        @if (matches().length) {
+          <footer class="pagination">
+            <small>
+              {{ matches().length }} songs ·
+              {{ currentPage() }}/{{ totalPages() }}
+            </small>
             <button
               type="button"
-              class="preview-button"
-              [disabled]="busy || searching()"
-              (click)="preview(song)"
-              [attr.aria-label]="'Preview lyrics for ' + song.title"
-            >
-              Preview
+              [disabled]="busy || searching() || currentPage() <= 1"
+              (click)="page.set(currentPage() - 1)"
+              >
+              Previous
             </button>
-          </ng-container>
-        </article>
-
-        <footer class="pagination" *ngIf="matches().length">
-          <small>
-            {{ matches().length }} songs ·
-            {{ currentPage() }}/{{ totalPages() }}
-          </small>
-
-          <button
-            type="button"
-            [disabled]="busy || searching() || currentPage() <= 1"
-            (click)="page.set(currentPage() - 1)"
-          >
-            Previous
-          </button>
-
-          <button
-            type="button"
+            <button
+              type="button"
             [disabled]="
               busy || searching() || currentPage() >= totalPages()
             "
-            (click)="page.set(currentPage() + 1)"
-          >
-            Next
-          </button>
-        </footer>
+              (click)="page.set(currentPage() + 1)"
+              >
+              Next
+            </button>
+          </footer>
+        }
       </section>
 
-      <aside
-        *ngIf="detail as song"
-        #detailsPanel
-        tabindex="-1"
-        aria-label="Song details"
-      >
-        <div class="detail-heading">
-          <small>{{ book(song.book) }} · {{ song.songNo }}</small>
-          <h2>{{ song.title }}</h2>
-        </div>
-
-        <section
-          class="key-choice"
-          *ngIf="pickingKey || mode === 'manage'"
-        >
-          <details
-            class="leader-options"
-            [open]="!catalogue.activeLeader()"
+      @if (detail; as song) {
+        <aside
+          #detailsPanel
+          tabindex="-1"
+          aria-label="Song details"
           >
-            <summary>
-              {{
-                catalogue.activeLeader()
+          <div class="detail-heading">
+            <small>{{ book(song.book) }} · {{ song.songNo }}</small>
+            <h2>{{ song.title }}</h2>
+          </div>
+          @if (pickingKey || mode === 'manage') {
+            <section
+              class="key-choice"
+              >
+              <details
+                class="leader-options"
+                [open]="!catalogue.activeLeader()"
+                >
+                <summary>
+                  {{
+                  catalogue.activeLeader()
                   ? "Leading: " + catalogue.activeLeader()?.name
                   : "Choose song leader"
-              }}
-            </summary>
-
-            <app-leader-profile></app-leader-profile>
-          </details>
-
-          <h3>
-            {{
-              mode === "manage"
+                  }}
+                </summary>
+                <app-leader-profile></app-leader-profile>
+              </details>
+              <h3>
+                {{
+                mode === "manage"
                 ? "Preferred starting key"
                 : "Starting key"
-            }}
-          </h3>
-
-          <p *ngIf="pickingKey">
-            Choose the key to broadcast with this song.
-          </p>
-
-          <div class="key-grid">
-            <button
-              *ngFor="let key of keys"
-              type="button"
-              [disabled]="busy"
-              [class.selected]="chosenKey === key"
-              [attr.aria-pressed]="chosenKey === key"
-              (click)="chosenKey = key"
-            >
-              {{ key }}
-            </button>
-          </div>
-
-          <div class="other-keys" *ngIf="catalogue.otherKeys(song.songId).length">
-            <small>Other leaders’ keys</small>
-
-            <div>
-              <button
-                *ngFor="let item of catalogue.otherKeys(song.songId)"
-                type="button"
-                [disabled]="busy"
-                (click)="chosenKey = item.key"
-              >
-                {{ item.name }} · {{ item.key }}
-              </button>
-            </div>
-          </div>
-
-          <button
-            *ngIf="mode === 'manage'"
-            type="button"
-            class="primary"
-            [disabled]="busy || !chosenKey || !catalogue.activeLeader()"
-            (click)="saveKey()"
-          >
-            Save preferred key
-          </button>
-        </section>
-
-        <details *ngIf="mode === 'manage'" class="local-edit">
-          <summary>Edit local details</summary>
-
-          <label>
-            Title
-            <input [(ngModel)]="title" [disabled]="busy" />
-          </label>
-
-          <label>
-            Lyrics
-            <textarea
-              [(ngModel)]="lyrics"
-              rows="8"
-              [disabled]="busy"
-            ></textarea>
-          </label>
-
-          <label>
-            Performance notes
-            <textarea
-              [(ngModel)]="notes"
-              rows="3"
-              [disabled]="busy"
-            ></textarea>
-          </label>
-
-          <button
-            type="button"
-            [disabled]="busy || !title.trim()"
-            (click)="saveContent()"
-          >
-            Save local details
-          </button>
-
-          <button type="button" [disabled]="busy" (click)="restore()">
-            Use SongLib text
-          </button>
-        </details>
-
-        <details
-          class="lyrics-disclosure"
-          [open]="mode === 'project' || mode === 'browse'"
-        >
-          <summary>View lyrics</summary>
-
-          <div class="lyrics">
-            <section *ngFor="let block of blocks()">
-              <h3>{{ block.label }}</h3>
-              <p>{{ block.text }}</p>
+                }}
+              </h3>
+              @if (pickingKey) {
+                <p>
+                  Choose the key to broadcast with this song.
+                </p>
+              }
+              <div class="key-grid">
+                @for (key of keys; track key) {
+                  <button
+                    type="button"
+                    [disabled]="busy"
+                    [class.selected]="chosenKey === key"
+                    [attr.aria-pressed]="chosenKey === key"
+                    (click)="chosenKey = key"
+                    >
+                    {{ key }}
+                  </button>
+                }
+              </div>
+              @if (catalogue.otherKeys(song.songId).length) {
+                <div class="other-keys">
+                  <small>Other leaders’ keys</small>
+                  <div>
+                    @for (item of catalogue.otherKeys(song.songId); track item) {
+                      <button
+                        type="button"
+                        [disabled]="busy"
+                        (click)="chosenKey = item.key"
+                        >
+                        {{ item.name }} · {{ item.key }}
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+              @if (mode === 'manage') {
+                <button
+                  type="button"
+                  class="primary"
+                  [disabled]="busy || !chosenKey || !catalogue.activeLeader()"
+                  (click)="saveKey()"
+                  >
+                  Save preferred key
+                </button>
+              }
             </section>
-
-            <p *ngIf="!song.lyrics">No lyrics available.</p>
-          </div>
-        </details>
-      </aside>
+          }
+          @if (mode === 'manage') {
+            <details class="local-edit">
+              <summary>Edit local details</summary>
+              <label>
+                Title
+                <input [(ngModel)]="title" [disabled]="busy" />
+              </label>
+              <label>
+                Lyrics
+                <textarea
+                  [(ngModel)]="lyrics"
+                  rows="8"
+                  [disabled]="busy"
+                ></textarea>
+              </label>
+              <label>
+                Performance notes
+                <textarea
+                  [(ngModel)]="notes"
+                  rows="3"
+                  [disabled]="busy"
+                ></textarea>
+              </label>
+              <button
+                type="button"
+                [disabled]="busy || !title.trim()"
+                (click)="saveContent()"
+                >
+                Save local details
+              </button>
+              <button type="button" [disabled]="busy" (click)="restore()">
+                Use SongLib text
+              </button>
+            </details>
+          }
+          <details
+            class="lyrics-disclosure"
+            [open]="mode === 'project' || mode === 'browse'"
+            >
+            <summary>View lyrics</summary>
+            <div class="lyrics">
+              @for (block of blocks(); track block) {
+                <section>
+                  <h3>{{ block.label }}</h3>
+                  <p>{{ block.text }}</p>
+                </section>
+              }
+              @if (!song.lyrics) {
+                <p>No lyrics available.</p>
+              }
+            </div>
+          </details>
+        </aside>
+      }
     </div>
   </div>
 
-  <ng-container *ngIf="detail as selectedSong">
-    <footer
-      class="selection-footer"
-      *ngIf="mode === 'live' || mode === 'setlist' || mode === 'project'"
-    >
-      <div class="selection-summary">
-        <strong>{{ selectedSong.title }}</strong>
-        <small *ngIf="mode !== 'project'">
-          {{
-            chosenKey
+  @if (detail; as selectedSong) {
+    @if (mode === 'live' || mode === 'setlist' || mode === 'project') {
+      <footer
+        class="selection-footer"
+        >
+        <div class="selection-summary">
+          <strong>{{ selectedSong.title }}</strong>
+          @if (mode !== 'project') {
+            <small>
+              {{
+              chosenKey
               ? "Starting key · " + chosenKey
               : "Select a starting key"
-          }}
-        </small>
-      </div>
-
-      <button
-        type="button"
-        class="primary"
+              }}
+            </small>
+          }
+        </div>
+        <button
+          type="button"
+          class="primary"
         [disabled]="
           busy ||
           (mode !== 'project' &&
@@ -459,17 +474,18 @@
             ? choose(selectedSong, chosenKey)
             : select(selectedSong)
         "
-      >
-        {{
+          >
+          {{
           busy
-            ? "Sending…"
-            : mode === "project"
-              ? "Project lyrics"
-              : mode === "live"
-                ? "Broadcast to musicians"
-                : "Add to section"
-        }}
-      </button>
-    </footer>
-  </ng-container>
+          ? "Sending…"
+          : mode === "project"
+          ? "Project lyrics"
+          : mode === "live"
+          ? "Broadcast to musicians"
+          : "Add to section"
+          }}
+        </button>
+      </footer>
+    }
+  }
 </div>

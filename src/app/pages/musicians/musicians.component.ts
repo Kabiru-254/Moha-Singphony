@@ -1,4 +1,4 @@
-import { CommonModule } from '@angular/common';
+
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { combineLatest, Subscription } from 'rxjs';
@@ -18,11 +18,10 @@ import {
   selector: 'app-musicians',
   standalone: true,
   imports: [
-    CommonModule,
     RouterLink,
     ViewportHeightDirective,
-    FitDisplayDirective,
-  ],
+    FitDisplayDirective
+],
   templateUrl: './musicians.component.html',
   styleUrl: './musicians.component.css',
 })

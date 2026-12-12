@@ -4,8 +4,6 @@ import {
   OnChanges,
 } from '@angular/core';
 
-import { CommonModule } from '@angular/common';
-
 import {
   FitDisplayDirective,
 } from '../shared/directives/fit-display.directive';
@@ -26,7 +24,7 @@ import {
 @Component({
   selector: 'app-lyric-canvas',
   standalone: true,
-  imports: [CommonModule, FitDisplayDirective],
+  imports: [FitDisplayDirective],
   template: `
     <div
       class="surface"
@@ -34,110 +32,108 @@ import {
       [style.--lyric-ink]="
         options.background === 'light' ? '#000' : '#fff'
       "
-    >
+      >
       <div class="canvas">
-        <svg
-          style="--lyric-ink: #fff"
-          *ngIf="identifyRoom; else lyricContent"
-          viewBox="0 0 1920 1080"
-        >
-          <rect
-            width="1920"
-            height="1080"
-            fill="#173c31"
-            stroke="#d8bd67"
-            stroke-width="48"
-          />
-
-          <text
-            x="960"
-            y="340"
-            text-anchor="middle"
-            font-size="40"
-          >
-            OUTPUT TEST
-          </text>
-
-          <text
-            x="960"
-            y="530"
-            text-anchor="middle"
-            font-size="110"
-          >
-            Musify lyrics
-          </text>
-
-          <text
-            x="960"
-            y="660"
-            text-anchor="middle"
-            font-size="50"
-          >
-            {{ identifyRoom }}
-          </text>
-
-          <text
-            x="960"
-            y="800"
-            text-anchor="middle"
-            font-size="35"
-          >
-            Confirm this input with the technical team.
-          </text>
-        </svg>
-
-        <ng-template #lyricContent>
+        @if (identifyRoom) {
           <svg
-            *ngIf="options.layout === 'subtitles'; else full"
+            style="--lyric-ink: #fff"
             viewBox="0 0 1920 1080"
-            aria-label="Projected lyrics"
-          >
+            >
+            <rect
+              width="1920"
+              height="1080"
+              fill="#173c31"
+              stroke="#d8bd67"
+              stroke-width="48"
+              />
             <text
-              *ngFor="let line of lines; let i = index"
               x="960"
-              [attr.y]="994 - (lines.length - 1 - i) * 76"
+              y="340"
               text-anchor="middle"
-              [attr.font-size]="fontSize"
-              [textContent]="line"
-            ></text>
-          </svg>
-
-          <ng-template #full>
-            <div class="full-output">
-              <header
-                *ngIf="text && state?.song"
-                appFitDisplay
-                class="song-heading"
+              font-size="40"
               >
-                <div class="fit-content">
-                  <h1>{{ state?.song?.title }}</h1>
-                </div>
-              </header>
-
+              OUTPUT TEST
+            </text>
+            <text
+              x="960"
+              y="530"
+              text-anchor="middle"
+              font-size="110"
+              >
+              Musify lyrics
+            </text>
+            <text
+              x="960"
+              y="660"
+              text-anchor="middle"
+              font-size="50"
+              >
+              {{ identifyRoom }}
+            </text>
+            <text
+              x="960"
+              y="800"
+              text-anchor="middle"
+              font-size="35"
+              >
+              Confirm this input with the technical team.
+            </text>
+          </svg>
+        } @else {
+          @if (options.layout === 'subtitles') {
+            <svg
+              viewBox="0 0 1920 1080"
+              aria-label="Projected lyrics"
+              >
+              @for (line of lines; track line; let i = $index) {
+                <text
+                  x="960"
+                  [attr.y]="994 - (lines.length - 1 - i) * 76"
+                  text-anchor="middle"
+                  [attr.font-size]="fontSize"
+                  [textContent]="line"
+                ></text>
+              }
+            </svg>
+          } @else {
+            <div class="full-output">
+              @if (text && state?.song) {
+                <header
+                  appFitDisplay
+                  class="song-heading"
+                  >
+                  <div class="fit-content">
+                    <h1>{{ state?.song?.title }}</h1>
+                  </div>
+                </header>
+              }
               <main appFitDisplay>
                 <div class="fit-content">
-                  <p *ngIf="text" [textContent]="text"></p>
+                  @if (text) {
+                    <p [textContent]="text"></p>
+                  }
                 </div>
               </main>
-
-              <footer *ngIf="text && state?.song">
-                <span class="song-reference">
-                  {{ songReference }}
-                </span>
-
-                <span
-                  class="position-indicator"
-                  [attr.aria-label]="progress.navigationLabel"
-                >
-                  {{ progress.indicator }}
-                </span>
-              </footer>
+              @if (text && state?.song) {
+                <footer>
+                  <span class="song-reference">
+                    {{ songReference }}
+                  </span>
+                  <span
+                    class="position-indicator"
+                    [attr.aria-label]="progress.navigationLabel"
+                    >
+                    {{ progress.indicator }}
+                  </span>
+                </footer>
+              }
             </div>
-          </ng-template>
-        </ng-template>
+          }
+        }
+
       </div>
     </div>
-  `,
+    `,
   styles: [`
     :host {
       display: block;

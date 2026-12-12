@@ -36,7 +36,7 @@
     <section
       class="room-card"
       aria-labelledby="room-heading"
-    >
+      >
       <div class="step-heading">
         <span class="step-number" aria-hidden="true">1</span>
 
@@ -72,7 +72,7 @@
               autocomplete="off"
               autocapitalize="none"
               spellcheck="false"
-            />
+              />
           </div>
         </label>
 
@@ -81,7 +81,7 @@
           class="share-button"
           [disabled]="!validRoom || openingRole !== null"
           (click)="copyInvitation()"
-        >
+          >
           <span class="material-icons" aria-hidden="true">
             link
           </span>
@@ -99,31 +99,32 @@
         id="room-error"
         class="error-message"
         role="alert"
-      >
+        >
         {{ error }}
       </p>
 
-      <div *ngIf="validRoom" class="room-confirmation">
-        <span class="room-indicator" aria-hidden="true"></span>
+      @if (validRoom) {
+        <div class="room-confirmation">
+          <span class="room-indicator" aria-hidden="true"></span>
+          <span>
+            Selected room:
+            <strong>{{ selectedRoom }}</strong>
+          </span>
+          <small>This identifies the room, not its connection status.</small>
+        </div>
+      }
 
-        <span>
-          Selected room:
-          <strong>{{ selectedRoom }}</strong>
-        </span>
-
-        <small>This identifies the room, not its connection status.</small>
-      </div>
-
-      <div *ngIf="copyMessage" class="invitation-result">
-        <p role="status">{{ copyMessage }}</p>
-
-        <input
-          type="text"
-          [value]="invitationLink"
-          readonly
-          aria-label="Join link"
-        />
-      </div>
+      @if (copyMessage) {
+        <div class="invitation-result">
+          <p role="status">{{ copyMessage }}</p>
+          <input
+            type="text"
+            [value]="invitationLink"
+            readonly
+            aria-label="Join link"
+            />
+        </div>
+      }
     </section>
 
     <section class="roles-section" aria-labelledby="roles-heading">
@@ -140,47 +141,45 @@
           </div>
         </div>
 
-        <span class="room-reminder" *ngIf="validRoom">
-          Joining {{ selectedRoom }}
-        </span>
+        @if (validRoom) {
+          <span class="room-reminder">
+            Joining {{ selectedRoom }}
+          </span>
+        }
       </div>
 
       <div class="role-grid">
-        <button
-          *ngFor="let role of roles"
-          type="button"
-          class="role-card"
-          [class.primary-role]="role.primary"
-          [class.opening]="openingRole === role.id"
-          [disabled]="openingRole !== null"
-          (click)="join(role)"
-        >
-          <span class="role-top">
-            <span class="role-icon" aria-hidden="true">
-              <span class="material-icons">{{ role.icon }}</span>
+        @for (role of roles; track role) {
+          <button
+            type="button"
+            class="role-card"
+            [class.primary-role]="role.primary"
+            [class.opening]="openingRole === role.id"
+            [disabled]="openingRole !== null"
+            (click)="join(role)"
+            >
+            <span class="role-top">
+              <span class="role-icon" aria-hidden="true">
+                <span class="material-icons">{{ role.icon }}</span>
+              </span>
+              <span class="device-label">{{ role.device }}</span>
             </span>
-
-            <span class="device-label">{{ role.device }}</span>
-          </span>
-
-          <span class="role-name">{{ role.name }}</span>
-
-          <span class="role-description">
-            {{ role.description }}
-          </span>
-
-          <span class="role-action">
-            {{
+            <span class="role-name">{{ role.name }}</span>
+            <span class="role-description">
+              {{ role.description }}
+            </span>
+            <span class="role-action">
+              {{
               openingRole === role.id
-                ? 'Opening your screen…'
-                : 'Open screen'
-            }}
-
-            <span class="material-icons" aria-hidden="true">
-              arrow_forward
+              ? 'Opening your screen…'
+              : 'Open screen'
+              }}
+              <span class="material-icons" aria-hidden="true">
+                arrow_forward
+              </span>
             </span>
-          </span>
-        </button>
+          </button>
+        }
       </div>
     </section>
 

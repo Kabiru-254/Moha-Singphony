@@ -19,31 +19,32 @@ import {
     <section class="share-panel">
       <p class="eyebrow">To projection team</p>
       <h2>Share a setlist</h2>
-
+    
       <p class="description">
         Send a preparation copy without starting the broadcast.
         Save your edits first, then share again whenever needed.
       </p>
-
+    
       <label>
         Saved setlist
-
+    
         <select
           [(ngModel)]="selectedId"
           [disabled]="busy || !realtime.canSend"
-        >
-          <option value="">Choose a setlist</option>
-
-          <option
-            *ngFor="let list of lists$ | async"
-            [value]="list.id"
-            [disabled]="!list.songs.length"
           >
-            {{ list.name }} · {{ list.date | date:'mediumDate' }}
-          </option>
+          <option value="">Choose a setlist</option>
+    
+          @for (list of lists$ | async; track list) {
+            <option
+              [value]="list.id"
+              [disabled]="!list.songs.length"
+              >
+              {{ list.name }} · {{ list.date | date:'mediumDate' }}
+            </option>
+          }
         </select>
       </label>
-
+    
       <button
         type="button"
         class="share-button"
@@ -53,36 +54,37 @@ import {
           !realtime.canSend
         "
         (click)="share()"
-      >
+        >
         {{ busy ? 'Saving…' : 'Share with projection' }}
       </button>
-
-      <div
-        class="shared-copy"
-        *ngIf="songs.projectionPreview$ | async as preview"
-      >
-        <span>Currently shared</span>
-        <strong>{{ preview.setlist.name }}</strong>
-
-        <small>
-          {{ preview.sharedAt | date:'medium' }}
-        </small>
-
-        <button
-          type="button"
-          class="clear-button"
-          [disabled]="busy || !realtime.canSend"
-          (click)="clear()"
-        >
-          Remove shared preview
-        </button>
-      </div>
-
-      <p class="notice" role="status" *ngIf="notice">
-        {{ notice }}
-      </p>
+    
+      @if (songs.projectionPreview$ | async; as preview) {
+        <div
+          class="shared-copy"
+          >
+          <span>Currently shared</span>
+          <strong>{{ preview.setlist.name }}</strong>
+          <small>
+            {{ preview.sharedAt | date:'medium' }}
+          </small>
+          <button
+            type="button"
+            class="clear-button"
+            [disabled]="busy || !realtime.canSend"
+            (click)="clear()"
+            >
+            Remove shared preview
+          </button>
+        </div>
+      }
+    
+      @if (notice) {
+        <p class="notice" role="status">
+          {{ notice }}
+        </p>
+      }
     </section>
-  `,
+    `,
   styles: [`
     :host {
       display: block;

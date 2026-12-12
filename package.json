@@ -12,16 +12,16 @@
   },
   "private": true,
   "dependencies": {
-    "@angular/animations": "^19.0.0",
-    "@angular/cdk": "^19.0.5",
-    "@angular/common": "^19.0.0",
-    "@angular/compiler": "^19.0.0",
-    "@angular/core": "^19.0.0",
-    "@angular/forms": "^19.0.0",
-    "@angular/material": "^19.0.5",
-    "@angular/platform-browser": "^19.0.0",
-    "@angular/platform-browser-dynamic": "^19.0.0",
-    "@angular/router": "^19.0.0",
+    "@angular/animations": "^21.2.27",
+    "@angular/cdk": "^21.2.14",
+    "@angular/common": "^21.2.27",
+    "@angular/compiler": "^21.2.27",
+    "@angular/core": "^21.2.27",
+    "@angular/forms": "^21.2.27",
+    "@angular/material": "^21.2.14",
+    "@angular/platform-browser": "^21.2.27",
+    "@angular/platform-browser-dynamic": "^21.2.27",
+    "@angular/router": "^21.2.27",
     "firebase": "^12.18.0",
     "rxjs": "~7.8.0",
     "sweetalert2": "^11.26.25",
@@ -29,12 +29,12 @@
     "zone.js": "~0.15.0"
   },
   "devDependencies": {
-    "@angular-devkit/build-angular": "^19.0.6",
-    "@angular/cli": "^19.2.27",
-    "@angular/compiler-cli": "^19.0.0",
+    "@angular/build": "^21.2.32",
+    "@angular/cli": "^21.2.32",
+    "@angular/compiler-cli": "^21.2.27",
     "@types/jasmine": "~5.1.0",
     "autoprefixer": "^10.4.20",
-    "firebase-tools": "^14.12.0",
+    "firebase-tools": "^15.38.1",
     "jasmine-core": "~5.4.0",
     "karma": "~6.4.0",
     "karma-chrome-launcher": "~3.2.0",
@@ -43,6 +43,11 @@
     "karma-jasmine-html-reporter": "~2.1.0",
     "postcss": "^8.5.1",
     "tailwindcss": "^3.4.17",
-    "typescript": "~5.6.2"
+    "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "1.14.7"
+    }
   }
 }

@@ -1,43 +1,49 @@
 import { Component, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 import { CatalogueService } from './catalogue.service';
 @Component({
   selector: 'app-leader-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [FormsModule],
   template: `<div class="profile">
-    <label
-      >Who is leading?<select
+      <label
+        >Who is leading?<select
         [ngModel]="catalogue.selectedLeader()"
         (ngModelChange)="catalogue.chooseLeader($event)"
         [disabled]="!catalogue.ready()"
-      >
+        >
         <option value="">Select song leader</option>
-        <option *ngFor="let person of people()" [value]="person.id">
-          {{ person.name }}
-        </option>
+        @for (person of people(); track person) {
+          <option [value]="person.id">
+            {{ person.name }}
+          </option>
+        }
       </select></label
-    >
-    <details>
-      <summary>Add leader</summary>
-      <form (ngSubmit)="add()">
-        <input
-          aria-label="New leader name"
-          name="leaderName"
-          [(ngModel)]="name"
-          maxlength="80"
-          placeholder="Leader’s name"
-        /><button [disabled]="busy || !name.trim() || !catalogue.ready()">
-          Add
-        </button>
-      </form>
-    </details>
-    <small *ngIf="error" role="alert">{{ error }}</small
-    ><small *ngIf="catalogue.error()" role="alert">{{
-      catalogue.error()
-    }}</small>
-  </div>`,
+      >
+      <details>
+        <summary>Add leader</summary>
+        <form (ngSubmit)="add()">
+          <input
+            aria-label="New leader name"
+            name="leaderName"
+            [(ngModel)]="name"
+            maxlength="80"
+            placeholder="Leader’s name"
+            /><button [disabled]="busy || !name.trim() || !catalogue.ready()">
+            Add
+          </button>
+        </form>
+      </details>
+      @if (error) {
+        <small role="alert">{{ error }}</small
+          >
+        }@if (catalogue.error()) {
+        <small role="alert">{{
+          catalogue.error()
+        }}</small>
+      }
+    </div>`,
   styles: [
     `
       :host {

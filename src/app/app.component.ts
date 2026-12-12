@@ -2,7 +2,7 @@ import { ProjectionDisplayService } from './projection/projection-display.servic
 import { DialogModule } from '@angular/cdk/dialog';
 import { CueInboxService } from './services/cue-inbox.service';
 import { DisplayAwakeService } from './services/display-awake.service';
-import { CommonModule } from '@angular/common';
+
 
 import { Component, OnDestroy, OnInit } from '@angular/core';
 
@@ -17,7 +17,7 @@ import { SongService } from './services/song.service';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, DialogModule],
+  imports: [RouterOutlet, DialogModule],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
 })
