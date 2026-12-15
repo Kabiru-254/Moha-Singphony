@@ -1,10 +1,11 @@
+import { PwaService } from './services/pwa.service';
 import { ProjectionDisplayService } from './projection/projection-display.service';
 import { DialogModule } from '@angular/cdk/dialog';
 import { CueInboxService } from './services/cue-inbox.service';
 import { DisplayAwakeService } from './services/display-awake.service';
 
 
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, effect, ElementRef, HostListener, OnDestroy, OnInit, viewChild } from '@angular/core';
 
 import { Router, RouterOutlet } from '@angular/router';
 
@@ -24,8 +25,13 @@ import { SongService } from './services/song.service';
 export class AppComponent implements OnInit, OnDestroy {
   title = 'MOHA-Singphony';
   get isProjectionOutput(): boolean {
-    return this.router.url.split('?')[0] === '/projection-output';
+    // Avoid flashing operator UI while the lazy output route is loading.
+    const path = this.router.navigated ? this.router.url : location.pathname;
+    return path.split(/[?#]/)[0].replace(/\/$/, '') === '/projection-output';
   }
+
+  private readonly offlinePage =
+    viewChild<ElementRef<HTMLDialogElement>>('offlinePage');
 
   private readonly subscriptions = new Subscription();
 
@@ -37,15 +43,45 @@ export class AppComponent implements OnInit, OnDestroy {
   private destroyed = false;
 
   constructor(
+    public readonly pwa: PwaService,
     public display: ProjectionDisplayService,
     public realtime: RealtimeSyncService,
     public inbox: CueInboxService,
     public awake: DisplayAwakeService,
     private songs: SongService,
     private router: Router,
-  ) {}
+  ) {
+    effect(() => {
+      const page = this.offlinePage()?.nativeElement;
+      if (!page) return;
+      if (this.realtime.controlsPaused()) {
+        // Native modality also blocks CDK overlays rendered outside app-root.
+        if (!page.open) page.showModal();
+      } else if (page.open) {
+        page.close();
+      }
+    });
+  }
+
+  @HostListener('window:offline')
+  onOffline(): void {
+    this.realtime.setDeviceOnline(false);
+  }
+
+  @HostListener('window:online')
+  onOnline(): void {
+    this.realtime.setDeviceOnline(true);
+  }
+
+  // Document-level shortcuts can still receive events from a modal, or
+  // from a clean HDMI output window. Keep browser defaults (e.g. Tab,
+  // activating Retry, or leaving a fullscreen presenter with Escape).
+  private readonly pauseShortcuts = (event: KeyboardEvent): void => {
+    if (this.realtime.controlsPaused()) event.stopPropagation();
+  };
 
   async ngOnInit(): Promise<void> {
+    window.addEventListener('keydown', this.pauseShortcuts, true);
     this.restoreTheme();
     void this.awake.enable();
     this.watchServiceEnding();
@@ -64,6 +100,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    window.removeEventListener('keydown', this.pauseShortcuts, true);
     this.destroyed = true;
     this.subscriptions.unsubscribe();
 

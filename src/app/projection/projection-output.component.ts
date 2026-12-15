@@ -31,6 +31,10 @@ import { outputFingerprint, outputText } from './projection-display.service';
       :host {
         position: fixed;
         inset: 0;
+        cursor: none;
+        overflow: hidden;
+        user-select: none;
+        outline: none;
         display: block;
         background: transparent;
         z-index: 1000;
@@ -47,7 +51,7 @@ export class ProjectionOutputComponent implements OnDestroy {
   @ViewChild(LyricCanvasComponent, { read: ElementRef })
   canvas?: ElementRef<HTMLElement>;
   private heartbeat: ReturnType<typeof setInterval>;
-  private previous: { node: HTMLElement; value: string; priority: string }[] =
+  private previous: { node: HTMLElement; property: string; value: string; priority: string }[] =
     [];
   constructor(
     public messages: MessageService,
@@ -65,14 +69,21 @@ export class ProjectionOutputComponent implements OnDestroy {
       })),
     );
     for (const node of [document.documentElement, document.body]) {
-      this.previous.push({
-        node,
-        value: node.style.getPropertyValue('background'),
-        priority: node.style.getPropertyPriority('background'),
-      });
-      node.style.setProperty('background', 'transparent', 'important');
+      for (const [property, style] of Object.entries({
+        background: 'transparent',
+        overflow: 'hidden',
+      })) {
+        this.previous.push({
+          node, property,
+          value: node.style.getPropertyValue(property),
+          priority: node.style.getPropertyPriority(property),
+        });
+        node.style.setProperty(property, style, 'important');
+      }
     }
     window.addEventListener('message', this.receive);
+    // The desk targets the selected HDMI screen for its own popup.
+    if (!window.opener && !this.identifying) this.fullscreen();
     this.heartbeat = setInterval(() => this.report(), 800);
   }
   private report() {
@@ -89,7 +100,7 @@ export class ProjectionOutputComponent implements OnDestroy {
             ready: this.realtime.ready() && document.fonts.status === 'loaded',
             connected: this.realtime.connected(),
             failed: !!this.realtime.error(),
-            fullscreen: !!document.fullscreenElement,
+            fullscreen: this.inFullscreen,
             identifying: this.identifying,
           },
           location.origin,
@@ -106,15 +117,42 @@ export class ProjectionOutputComponent implements OnDestroy {
       this.identifying = false;
   };
   @HostListener('document:keydown', ['$event']) key(event: KeyboardEvent) {
+    if (!event.ctrlKey && !event.metaKey && !event.altKey &&
+        ['Enter', 'OK', 'f', 'F'].includes(event.key)) {
+      event.preventDefault();
+      if (!event.repeat) this.fullscreen();
+      return;
+    }
     if (this.operator && !this.identifying) this.control.key(event);
   }
-  @HostListener('dblclick') fullscreen() {
-    void document.documentElement.requestFullscreen().catch(() => {});
+  private get inFullscreen(): boolean {
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
+    return !!(doc.fullscreenElement || doc.webkitFullscreenElement);
+  }
+  @HostListener('document:fullscreenchange')
+  @HostListener('document:webkitfullscreenchange')
+  fullscreenChanged() {
+    this.report();
+  }
+  @HostListener('click') fullscreen() {
+    if (this.inFullscreen) return;
+    const root = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => void;
+    };
+    try {
+      if (root.requestFullscreen) {
+        void root.requestFullscreen({ navigationUI: 'hide' }).catch(() => this.report());
+      } else {
+        root.webkitRequestFullscreen?.();
+      }
+    } catch {
+      this.report();
+    }
   }
   ngOnDestroy() {
     clearInterval(this.heartbeat);
     window.removeEventListener('message', this.receive);
     for (const item of this.previous)
-      item.node.style.setProperty('background', item.value, item.priority);
+      item.node.style.setProperty(item.property, item.value, item.priority);
   }
 }

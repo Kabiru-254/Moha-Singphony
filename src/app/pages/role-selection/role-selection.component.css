@@ -699,3 +699,36 @@ a:focus-visible,
     transform: none;
   }
 }
+.pwa-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid #bacbb8;
+  border-radius: 10px;
+  background: #fffef9e0;
+  color: var(--forest);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.pwa-button:hover:not(:disabled) { background: #e6efe4; }
+.pwa-button:disabled { opacity: .65; cursor: default; }
+.pwa-note {
+  max-width: 620px;
+  margin: 0 auto 14px;
+  padding: 12px 20px;
+  color: var(--ink);
+  background: #fffdf7;
+  border-block: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: center;
+}
+@media (max-width: 380px) {
+  .page-header { gap: 8px; padding-inline: 14px; }
+  .pwa-button { padding-inline: 9px; font-size: 13px; }
+}

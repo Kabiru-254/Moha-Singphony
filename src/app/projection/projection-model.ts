@@ -3,7 +3,10 @@ import type { Song } from '../services/message.service';
 import { SUBTITLE_ADVANCES } from './subtitle-font';
 export type ProjectionLayout = 'full' | 'subtitles';
 export type ProjectionBackground = 'dark' | 'light' | 'green' | 'blue' | 'transparent';
+export type IdleMode = 'standby' | 'blank' | 'welcome';
 export interface ProjectionOptions {
+  idle?: IdleMode;
+  welcome?: string;
   layout: ProjectionLayout;
   background: ProjectionBackground;
 }
@@ -15,6 +18,10 @@ export function projectionOptions(
   value?: Partial<ProjectionOptions> | null,
 ): ProjectionOptions {
   return {
+    ...(value?.idle === 'blank' || value?.idle === 'welcome'
+      ? { idle: value.idle } : {}),
+    ...(typeof value?.welcome === 'string' && value.welcome.trim()
+      ? { welcome: value.welcome.trim().slice(0, 100) } : {}),
     layout: value?.layout === 'subtitles' ? 'subtitles' : 'full',
     background: ['dark', 'light', 'green', 'blue', 'transparent'].includes(
       value?.background || '',

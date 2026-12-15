@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Musify · Lyrics</title>
+<meta name="musify-display" content="2">
+<style>
+@font-face{font-family:MusifySub;src:url(/fonts/musify-subtitles.woff) format("woff");font-display:swap}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-select:none;width:100%;height:100%;overflow:hidden;background:#000;color:white;font-family:Arial,Helvetica,sans-serif}
+#stage{position:absolute;left:50%;top:50%;overflow:hidden;cursor:none}
+#heading,#rule,#verse,#reference,#indicator,#subtitles,#idle,#test{position:absolute;display:none}
+#heading,#verse,#reference,#subtitles{overflow:hidden}
+#heading{left:5%;width:90%;top:2.8%;height:7%;text-align:center;font-weight:700;line-height:1.12}
+#rule{left:5%;width:90%;top:11.6%;height:.18%;min-height:1px;background:currentColor;opacity:.78}
+#verse{left:5%;width:59%;top:14%;height:74%;line-height:1.22;font-weight:600}
+#reference{left:5%;width:73%;bottom:4%;height:5%;line-height:1.2;font-weight:600}
+#indicator{right:5%;bottom:4%;font-size:3.2vw;font-weight:bold;letter-spacing:.12em;line-height:1;white-space:nowrap}
+#subtitles{left:5%;width:90%;bottom:5.9%;height:15%;font:normal 60px/1.2667 MusifySub,Arial,sans-serif;text-align:center;font-kerning:none;font-variant-ligatures:none}
+.copy{position:absolute;left:0;top:0;width:100%;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere}
+#subtitles .copy,#heading .copy,#reference .copy{white-space:pre}
+#idle,#test{top:0;bottom:0;left:0;right:0;text-align:center}
+#idle{color:inherit;background:transparent}
+#test{color:#faf7eb;background:#16372d;background:radial-gradient(ellipse at top left,#294b3f,#102a22)}
+#center,#pattern{position:absolute;top:50%;left:7.5%;width:85%;transform:translateY(-50%);-webkit-transform:translateY(-50%);font:500 6vw/1.12 Georgia,serif;word-wrap:break-word}
+#mark{display:block;width:10.59%;margin:0 auto 2.5%;border-radius:22%}
+#test{border:1.25vw solid #d8bd67}
+#test small,#test span{display:block;font:normal 2.4vw/1.5 Arial,sans-serif;letter-spacing:.08em}
+#test small{margin-bottom:3%}
+#test span{margin-top:3%}
+#status{cursor:auto;user-select:text;display:none;position:fixed;z-index:8;left:0;right:0;bottom:0;padding:18px 4%;background:#10291f;color:#fcfcf6;font:16px/1.45 Arial,sans-serif;border-top:3px solid #d9c395;word-break:break-word;max-height:90%;overflow:auto}
+#status strong{font-size:20px}#detail{margin:6px 0}
+#status a{color:#dfeec9;display:inline-block;padding:8px 18px 4px 0;font-weight:bold}
+#status a:focus{outline:2px solid white}
+#noscript{position:absolute;top:40%;width:100%;text-align:center}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="heading"><div class="copy"></div></div>
+  <div id="rule"></div>
+  <div id="verse"><div class="copy"></div></div>
+  <div id="reference"><div class="copy"></div></div>
+  <div id="indicator"></div>
+  <div id="subtitles"><div class="copy"></div></div>
+  <div id="idle"><div id="center"><img alt="" id="mark" src="/icons/musify-192.png"><span id="welcome">Musify</span></div></div>
+  <div id="test"><div id="pattern"><small>OUTPUT TEST</small>Musify lyrics<span id="room"></span></div></div>
+</div>
+<div id="status">
+  <strong id="label">Musify display check</strong>
+  <div id="detail" role="status"></div>
+  <a id="returnLive">Open clean output</a>
+  <a id="retry" href="">Retry</a>
+</div>
+<noscript><div id="noscript">Enable JavaScript to display Musify lyrics.</div></noscript>
+<script>
+// Keep this file independent of Angular and browser-only layout APIs used on the desk.
+(function () {
+  'use strict';
+  function el(id) { return document.getElementById(id); }
+  function show(id, visible) { el(id).style.display = visible ? 'block' : 'none'; }
+  function param(name) {
+    var found = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
+    try { return found ? decodeURIComponent(found[1]) : ''; } catch (err) { return ''; }
+  }
+  var path = /^\/display\/([A-Za-z0-9_-]{1,80})\/?$/.exec(location.pathname);
+  var room = path ? path[1] : param('room');
+  var diagnostics = param('diagnostics') === '1';
+  var identify = param('identify') === '1';
+  var colors = { dark: '#000', light: '#fff', green: '#00ff00', blue: '#0000ff', transparent: 'transparent' };
+  var frame = null, last = '', width, height;
+  function report(message, force) {
+    if (!diagnostics && !force) return;
+    el('label').textContent = 'Musify display check · ' + (room || 'No room');
+    el('detail').textContent = message;
+    el('returnLive').href = '/display.html?room=' + encodeURIComponent(room)
+      + (param('backend') === 'emulator' ? '&backend=emulator' : '');
+    show('status', true);
+  }
+  function fit(id, text, size, alignBottom) {
+    var box = el(id), inner = box.firstElementChild;
+    inner.textContent = typeof text === 'string' ? text : '';
+    inner.style.fontSize = size + 'px';
+    // Read real font dimensions, including fallback fonts on older TV browsers.
+    for (var i = 0; i < 42; i++) {
+      var h = inner.scrollHeight, w = inner.scrollWidth;
+      if (h <= box.clientHeight + 1 && w <= box.clientWidth + 1) break;
+      size *= Math.min(.94, box.clientWidth / w, Math.sqrt(box.clientHeight / h));
+      inner.style.fontSize = size + 'px';
+    }
+    inner.style.top = Math.max(0, (box.clientHeight - inner.offsetHeight) * (alignBottom ? 1 : .5)) + 'px';
+  }
+  function draw() {
+    if (identify) { show('test', true); el('room').textContent = room; return; }
+    // A missing frame means no updated controller has published in this room yet.
+    var f = frame || {mode:'standby'}, lyrics = f.mode === 'lyrics' && !!f.text;
+    var full = lyrics && f.layout !== 'subtitles';
+    var idle = f.mode === 'welcome' || f.mode === 'standby';
+    var bg = Object.prototype.hasOwnProperty.call(colors, f.background) ? colors[f.background] : '#000';
+    document.documentElement.style.background = document.body.style.background = bg;
+    el('stage').style.color = f.background === 'light' ? '#000' : '#fff';
+    show('idle',idle); show('heading',full); show('rule',full);
+    show('verse',full); show('reference',full); show('indicator',full);
+    show('subtitles',lyrics && !full);
+    if (idle) {
+      var custom = f.mode === 'welcome';
+      show('mark',!custom);
+      el('welcome').textContent = custom ? String(f.text || 'Welcome').slice(0,100) : 'Musify';
+      el('center').style.fontSize = width * (custom ? .048 : .063) + 'px';
+    } else if (full) {
+      fit('heading', f.title, width * .032);
+      fit('verse', f.text, width * .064);
+      fit('reference', f.reference, width * .018, true);
+      el('indicator').textContent = f.indicator || '';
+      el('indicator').style.fontSize = width * .032 + 'px';
+    } else if (lyrics) {
+      fit('subtitles', f.text, width / 32, true);
+    }
+  }
+  function resize() {
+    width = Math.min(window.innerWidth, window.innerHeight * 16 / 9);
+    height = width * 9 / 16;
+    var style = el('stage').style;
+    style.width = width + 'px'; style.height = height + 'px';
+    style.marginLeft = (-width / 2) + 'px'; style.marginTop = (-height / 2) + 'px';
+    draw();
+  }
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(room)) {
+    report('Invalid display link. Copy the link again from Musify.', true); return;
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('load', resize);
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', draw);
+  // One attempt on launch. A denied request never interrupts the live feed.
+  // Do not retry on slide changes or force someone back after Escape.
+  function enterFullscreen() {
+    var root = document.documentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    try {
+      var pending;
+      if (root.requestFullscreen) pending = root.requestFullscreen({navigationUI:'hide'});
+      else if (root.webkitRequestFullscreen) pending = root.webkitRequestFullscreen();
+      if (pending && pending.catch) pending.catch(function () {});
+    } catch (err) { /* The device may only support browser full screen. */ }
+  }
+  document.addEventListener('fullscreenchange', resize);
+  document.addEventListener('webkitfullscreenchange', resize);
+  document.addEventListener('click', function (event) {
+    if (!el('status').contains(event.target)) enterFullscreen();
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
+        el('status').contains(event.target)) return;
+    if (event.key === 'Enter' || event.key === 'OK' || event.keyCode === 13 ||
+        event.key === 'f' || event.key === 'F') {
+      event.preventDefault();
+      enterFullscreen();
+    }
+  });
+  if (!identify && !diagnostics && window.top === window.self) enterFullscreen();
+  resize();
+  if (identify) return;
+  var endpoint = '', source = null, timer = 0, failures = 0, retryMs = 1000;
+  var generation = 0, polls = 0;
+  function stop() {
+    generation++;
+    clearTimeout(timer);
+    if (source) { source.close(); source = null; }
+  }
+  function schedule(fn, ms) { clearTimeout(timer); timer = setTimeout(fn, ms); }
+  function retry(fn, reason) {
+    stop();
+    report(reason + '. Retrying in ' + Math.ceil(retryMs / 1000) + ' seconds.');
+    schedule(fn, retryMs);
+    retryMs = Math.min(30000, retryMs * 2);
+  }
+  function display(data, transport) {
+    frame = data || null;
+    retryMs = 1000;
+    var value = JSON.stringify(frame);
+    if (last !== value) { last = value; draw(); }
+    var info = frame
+      ? 'Output: ' + frame.mode + ' / ' + frame.background + ' / ' + frame.layout +
+        (frame.title ? ' · ' + frame.title : '')
+      : 'No frame yet. Confirm the room, then change the background or project a verse on the updated desk.';
+    report('Firebase connected (' + transport + '). ' + info + ' · Received ' + new Date().toLocaleTimeString());
+  }
+  function get(url, ok, fail) {
+    var request = new XMLHttpRequest(), token = generation, done = false;
+    function finish(problem) {
+      if (done || token !== generation) return;
+      done = true;
+      if (problem || request.status !== 200) { fail(request.status); return; }
+      var data;
+      try { data = JSON.parse(request.responseText); }
+      catch (err) { fail(0); return; }
+      ok(data);
+    }
+    request.open('GET', url, true);
+    request.timeout = 10000;
+    request.onload = function () { finish(false); };
+    request.onerror = request.ontimeout = function () { finish(true); };
+    request.send();
+  }
+  // At most one fallback request at a time. Never fetch the parent room.
+  function poll() {
+    get(endpoint, function (data) {
+      display(data, 'Polling');
+      if (window.EventSource && ++polls >= 24) {
+        polls = 0;
+        schedule(stream, 1200);
+      } else schedule(poll, 1200);
+    }, function (code) {
+      retry(poll, code === 401 || code === 403 ? 'Firebase denied access to the public display. Check rules for this child only' : 'Could not reach the display feed' + (code ? ' (HTTP ' + code + ')' : ''));
+    });
+  }
+  function fallback() {
+    stop();
+    report('Streaming unavailable. Trying a direct read of the public frame…');
+    poll();
+  }
+  function stream() {
+    stop();
+    if (!window.EventSource) { poll(); return; }
+    var feed;
+    try { feed = new EventSource(endpoint); } catch (err) { fallback(); return; }
+    source = feed;
+    schedule(fallback, 9000);
+    function change(event) {
+      if (feed !== source) return;
+      var packet;
+      try { packet = JSON.parse(event.data); } catch (err) { fallback(); return; }
+      var key = packet.path, data = packet.data;
+      var allowed = ['layout','background','mode','text','title','reference','indicator'];
+      var next = frame || {};
+      if (key === '/' && event.type === 'put') next = data;
+      else if (key === '/' && event.type === 'patch') {
+        for (var i = 0; i < allowed.length; i++) {
+          var name = allowed[i];
+          if (Object.prototype.hasOwnProperty.call(data, name)) next[name] = data[name];
+        }
+      } else if (typeof key === 'string' && allowed.indexOf(key.slice(1)) >= 0) {
+        next[key.slice(1)] = data;
+      } else { fallback(); return; }
+      clearTimeout(timer);
+      failures = 0;
+      display(next, 'Live');
+    }
+    feed.addEventListener('put', change);
+    feed.addEventListener('patch', change);
+    feed.addEventListener('cancel', function () { if (feed === source) fallback(); });
+    feed.addEventListener('auth_revoked', function () { if (feed === source) fallback(); });
+    feed.onerror = function () {
+      if (feed !== source) return;
+      if (++failures >= 2) fallback();
+      else retry(stream, 'Stream interrupted');
+    };
+  }
+  function start() {
+    stop();
+    report('Display page loaded. Checking config.json…');
+    var suffix = '/musifyV2/rooms/' + room + '/live/publicDisplay.json';
+    if (param('backend') === 'emulator' && location.protocol === 'http:') {
+      endpoint = 'http://' + location.hostname + ':9000' + suffix + '?ns=demo-musify-default-rtdb';
+      stream(); return;
+    }
+    get('/config.json?ngsw-bypass=1', function (config) {
+      var root = config && config.realtime && config.realtime.firebaseDatabaseUrl;
+      if (typeof root !== 'string' || !/^https:\/\/[a-zA-Z0-9.-]+\/?$/.test(root)) {
+        retry(start, 'Check Firebase configuration'); return;
+      }
+      report('Configuration loaded. Waiting for the room’s public display frame…');
+      endpoint = root.replace(/\/$/, '') + suffix;
+      stream();
+    }, function (code) { retry(start, 'Could not load config.json' + (code ? ' (HTTP ' + code + ')' : '')); });
+  }
+  window.addEventListener('online', start);
+  window.addEventListener('pageshow', function (e) { if (e.persisted) start(); });
+  start();
+}());
+</script>
+</body>
+</html>

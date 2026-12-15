@@ -95,111 +95,82 @@
     }
     <details class="output-settings">
       <summary>Display settings</summary>
-      <button type="button" (click)="display.check()">
-        Detect connected displays
-      </button>
-      <div class="output-options">
-        <label
-          >Layout<select
-          [ngModel]="vm.options.layout"
-          (ngModelChange)="setLayout($event)"
-          [disabled]="busy || !realtime.canSend"
-          >
-          <option value="full">Full lyrics</option>
-          <option value="subtitles">Subtitles</option>
-        </select></label
-        >
-        <label
-          >Background<select
-          [ngModel]="vm.options.background"
-          (ngModelChange)="setBackground($event)"
-          [disabled]="busy || !realtime.canSend"
-          >
-          <option value="dark">Black · white lyrics</option>
-          <option value="light">White · black lyrics</option>
-          <option value="green">Green · HDMI key</option>
-          <option value="blue">Blue · HDMI key</option>
-          <option value="transparent">Transparent · software mixer</option>
-        </select></label
-        >
-        <button (click)="fullscreenHere()">Fullscreen lyrics here</button>
+      <div class="display-fields">
+        <label>Layout
+          <select [ngModel]="vm.options.layout" (ngModelChange)="setLayout($event)"
+            [disabled]="busy || !realtime.canSend">
+            <option value="full">Full lyrics</option>
+            <option value="subtitles">Subtitles</option>
+          </select>
+        </label>
+        <label>Background
+          <select [ngModel]="vm.options.background" (ngModelChange)="setBackground($event)"
+            [disabled]="busy || !realtime.canSend">
+            <option value="dark">Black</option>
+            <option value="light">White</option>
+            <option value="green">Green</option>
+            <option value="blue">Blue</option>
+            <option value="transparent">Transparent</option>
+          </select>
+        </label>
+        <label>When lyrics are hidden
+          <select [ngModel]="vm.options.idle || 'standby'" (ngModelChange)="setIdle($event)"
+            [disabled]="busy || !realtime.canSend">
+            <option value="standby">Musify logo</option>
+            <option value="blank">Background only</option>
+            <option value="welcome">Welcome message</option>
+          </select>
+        </label>
+      </div>
+      @if (vm.options.idle === 'welcome') {
+        <div class="display-row">
+          <label>Welcome message
+            <input #welcome type="text" maxlength="100" placeholder="Welcome"
+              [value]="vm.options.welcome || ''" (keydown.enter)="setIdle('welcome', welcome.value)" />
+          </label>
+          <button type="button" [disabled]="busy || !realtime.canSend"
+            (click)="setIdle('welcome', welcome.value)">Save message</button>
+        </div>
+      }
+      <div class="display-actions">
+        @if (!display.hasWindow) {
+          <button type="button" class="primary" (click)="display.openManual()">Open lyrics window</button>
+        } @else if (!display.receipt()?.fullscreen) {
+          <button type="button" class="primary" (click)="display.fullscreenOutput()">Full screen on output</button>
+        }
+        <button type="button" (click)="fullscreenHere()">Full screen here</button>
+        @if (display.canChooseScreen && display.screens().length < 2) {
+          <button type="button" (click)="display.check()">Choose screen</button>
+        }
+        <button type="button" [disabled]="!realtime.ready()" (click)="display.copyUrl()">
+          Copy display link
+        </button>
       </div>
       @if (display.screens().length > 1) {
-        <div class="output-options">
-          <label class="display-choice"
-            >Output display<select [(ngModel)]="display.selectedIndex">
-            <option [ngValue]="-1">Choose display</option>
-            @for (screen of display.screens(); track screen; let i = $index) {
-              <option
-                [ngValue]="i"
-                [disabled]="display.isControllerScreen(screen)"
-                >
-                {{ display.label(screen, i) }}
-              </option>
-            }
-          </select></label
-          >
-          <button
-            (click)="display.openExternal(true)"
-            [disabled]="display.selectedIndex < 0"
-            >
-            Identify output
-          </button>
-          <button
-            class="primary"
-            (click)="display.openExternal()"
-            [disabled]="display.selectedIndex < 0"
-            >
-            Start external output
-          </button>
+        <div class="display-row">
+          <label>Project to
+            <select [(ngModel)]="display.selectedIndex">
+              <option [ngValue]="-1">Choose screen</option>
+              @for (screen of display.screens(); track screen; let i = $index) {
+                <option [ngValue]="i" [disabled]="display.isControllerScreen(screen)">
+                  {{ display.label(screen, i) }}
+                </option>
+              }
+            </select>
+          </label>
+          <button type="button" class="primary" (click)="display.openExternal()"
+            [disabled]="display.selectedIndex < 0">Start projection</button>
         </div>
+      }
+      @if (display.copyManually()) {
+        <label class="copy-fallback">Display link
+          <input readonly [value]="display.publicUrl()" (focus)="$any($event.target).select()" />
+        </label>
       }
       @if (display.notice()) {
-        <p class="setup-note" role="status">
-          {{ display.notice() }}
-        </p>
+        <p class="display-notice" role="status">{{ display.notice() }}</p>
       }
-      @if (display.hasWindow) {
-        <div class="output-options">
-          <button (click)="display.fullscreenOutput()">
-            Make output fullscreen
-          </button>
-          @if (display.receipt()?.identifying) {
-            <button
-              (click)="display.identifyOff()"
-              >
-              Finish test · show lyrics
-            </button>
-          }
-        </div>
-      }
-      <details>
-        <summary>Output URL &amp; manual setup</summary>
-        <div class="output-options">
-          <input
-            aria-label="Lyrics output URL"
-            readonly
-            [value]="display.url()"
-            (focus)="$any($event.target).select()"
-            />
-          <button (click)="display.copyUrl()">Copy output URL</button
-            ><button (click)="display.openManual()">Open lyrics window</button
-            ><button (click)="display.check()">Check displays again</button>
-          </div>
-          <p class="setup-note">
-            Use Extend to keep controls on this laptop. Windows: Win + P → Extend.
-            Linux/macOS: Display settings → Extend. Manual output may need placement
-            and double-click to enter fullscreen. In Duplicate mode, fullscreen
-            lyrics appear on both screens; use the keyboard to advance. Escape
-            exposes the controller on both screens.
-          </p>
-          <p class="setup-note">
-            Add the URL as a Web Page source in Wirecast or Browser Source in OBS.
-            Set the source to 1920 × 1080. HDMI transparency requires keying at the
-            mixer.
-          </p>
-        </details>
-      </details>
+    </details>
       @if (projectionError) {
         <p class="projection-error" role="alert">
           {{ projectionError }}
@@ -217,7 +188,7 @@
         </label>
         <p>
           Separate sections with a blank line and label the chorus.
-          Saving blanks the output. Changing lyrics restores automatic
+          Saving hides the lyrics. Changing lyrics restores automatic
           verse/chorus order; configure a custom order again in the setlist.
           Catalogue text stays unchanged.
         </p>
@@ -242,7 +213,7 @@
       <div class="desk-grid">
         <section class="preview-column">
           <div class="preview-heading">
-            <strong>Musify output</strong
+            <strong>Preview</strong
               ><span>{{ busy ? "Sending…" : display.status(vm.fingerprint) }}</span>
             </div>
             <div
@@ -253,20 +224,8 @@
                 [text]="vm.text"
                 [state]="vm.current"
                 [options]="vm.options"
-          [identifyRoom]="
-            display.receipt()?.identifying && display.hasWindow
-              ? realtime.room()
-              : ''
-          "
               ></app-lyric-canvas>
             </div>
-            <p class="setup-note">
-              ← / →: previous / next.
-              1–9: jump to verse.
-              C: chorus.
-              B: hide/show.
-              Shortcuts pause while typing.
-            </p>
             <div class="transport">
               <button
                 type="button"
@@ -305,13 +264,14 @@
                 and accompaniment key. Start the next song when ready.
               </p>
             }
-            <button
-              class="blank-button"
-              (click)="blank()"
-              [disabled]="!realtime.canSend || !vm.current.projection"
-              >
-              {{ vm.current.projection?.blank ? "Show lyrics" : "Hide lyrics" }}
+            <button type="button" class="lyrics-toggle" (click)="blank()"
+              [disabled]="!realtime.canSend || !vm.current.projection" aria-keyshortcuts="B">
+              {{ vm.current.projection?.blank ? 'Show lyrics' : 'Hide lyrics' }}
             </button>
+            <details class="desk-shortcuts">
+              <summary>Keyboard shortcuts</summary>
+              <p>← / → Previous / next &nbsp; · &nbsp; 1–9 Verse &nbsp; · &nbsp; C Chorus &nbsp; · &nbsp; B Hide / show</p>
+            </details>
           </section>
           <section class="slide-list" aria-label="Projection slides">
             @if (!vm.slides.length) {

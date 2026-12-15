@@ -1,5 +1,7 @@
 
 import { Component, OnInit } from '@angular/core';
+import { PwaService } from '../../services/pwa.service';
+import { ProjectionDisplayService } from '../../projection/projection-display.service';
 import { FormsModule } from '@angular/forms';
 
 import { RealtimeSyncService } from '../../services/realtime-sync.service';
@@ -107,7 +109,41 @@ export class RoleSelectionComponent implements OnInit {
     },
   ];
 
-  constructor(public realtime: RealtimeSyncService) {}
+  applyingUpdate = false;
+  updateError = '';
+
+  constructor(
+    public realtime: RealtimeSyncService,
+    public readonly pwa: PwaService,
+    public readonly display: ProjectionDisplayService,
+  ) {}
+
+  get updateBlocked(): boolean {
+    return !!this.openingRole || this.display.hasWindow ||
+      this.display.presentingHere() || !this.realtime.connected() ||
+      !this.realtime.ready() || this.realtime.pending() > 0 ||
+      this.realtime.failed() || !!this.realtime.error();
+  }
+
+  async reloadApp(): Promise<void> {
+    if (this.applyingUpdate || this.updateBlocked) return;
+    this.applyingUpdate = true;
+    this.updateError = '';
+    try {
+      await this.realtime.flush();
+      if (this.updateBlocked || location.pathname !== '/role-selection') return;
+      // Keep the room the operator typed, including case and emulator settings.
+      const url = new URL(location.href);
+      if (this.validRoom) url.searchParams.set('room', this.selectedRoom);
+      else if (!this.selectedRoom) url.searchParams.delete('room');
+      history.replaceState(history.state, '', url);
+      location.reload();
+    } catch {
+      this.updateError = 'Waiting for saved changes. Retry once connected.';
+    } finally {
+      this.applyingUpdate = false;
+    }
+  }
 
   ngOnInit(): void {
     const params = new URLSearchParams(location.search);
@@ -144,7 +180,7 @@ export class RoleSelectionComponent implements OnInit {
   }
 
   async join(role: RoleOption): Promise<void> {
-    if (this.openingRole) {
+    if (this.openingRole || this.applyingUpdate || this.realtime.configUnavailable()) {
       return;
     }
 

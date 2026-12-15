@@ -14,6 +14,7 @@ import { LyricCanvasComponent } from '../../projection/lyric-canvas.component';
 import {
   projectionSlides,
   ProjectionSlide,
+  IdleMode,
   ProjectionLayout,
   ProjectionBackground,
 } from '../../projection/projection-model';
@@ -90,6 +91,15 @@ export class ProjectionTeamComponent implements OnDestroy {
   blank() {
     this.control.blank();
   }
+  setIdle(idle: IdleMode, welcome?: string): void {
+    const options = this.view.live.projectionOptions;
+    if (!options) return;
+    void this.control.options({
+      ...options,
+      idle,
+      welcome: welcome === undefined ? options.welcome : welcome.trim().slice(0, 100),
+    });
+  }
   setLayout(layout: ProjectionLayout) {
     void this.control.options({
       ...this.view.live.projectionOptions!,
@@ -113,14 +123,14 @@ export class ProjectionTeamComponent implements OnDestroy {
     this.display.presentingHere.set(true);
     element.style.display = 'block';
     try {
-      await element.requestFullscreen();
+      await element.requestFullscreen({ navigationUI: 'hide' });
       element.tabIndex = -1;
-      element.focus();
+      element.focus({ preventScroll: true });
     } catch {
       this.display.presentingHere.set(false);
       element.style.removeProperty('display');
       this.control.error.set(
-        'Fullscreen was blocked. Allow fullscreen and try again.',
+        'Couldn’t open full screen. Try the lyrics window.',
       );
     }
   }

@@ -1,44 +1,46 @@
 {
   "$schema": "./node_modules/@angular/service-worker/config/schema.json",
   "index": "/index.html",
+  "navigationUrls": [
+    "/**", "!/**/*.*", "!/**/*__*", "!/**/*__*/**", "!/display/**"
+  ],
   "assetGroups": [
     {
-      "name": "app",
+      "name": "musify-shell",
       "installMode": "prefetch",
+      "updateMode": "prefetch",
       "resources": {
         "files": [
-          "/favicon.ico",
           "/index.html",
           "/manifest.json",
           "/*.css",
-          "/*.js"
+          "/*.js",
+          "/icons/**",
+          "/fonts/**"
         ]
       }
     },
     {
-      "name": "assets",
+      "name": "musify-images",
       "installMode": "lazy",
-      "updateMode": "prefetch",
+      "updateMode": "lazy",
       "resources": {
         "files": [
-          "/assets/**",
-          "/*.(svg|cur|jpg|jpeg|png|apng|webp|avif|gif|otf|ttf|woff|woff2)"
+          "/assets/**"
+        ]
+      }
+    },
+    {
+      "name": "musify-webfonts",
+      "installMode": "lazy",
+      "updateMode": "lazy",
+      "resources": {
+        "urls": [
+          "https://fonts.googleapis.com/**",
+          "https://fonts.gstatic.com/**"
         ]
       }
     }
   ],
-  "dataGroups": [
-    {
-      "name": "api",
-      "urls": [
-        "/api/**"
-      ],
-      "cacheConfig": {
-        "maxSize": 100,
-        "maxAge": "1h",
-        "timeout": "10s",
-        "strategy": "freshness"
-      }
-    }
-  ]
+  "dataGroups": []
 }

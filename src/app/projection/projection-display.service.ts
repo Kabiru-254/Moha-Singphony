@@ -70,7 +70,7 @@ export class ProjectionDisplayService implements OnDestroy {
     if (this.output?.closed) {
       this.output = null;
       this.receipt.set(null);
-      this.notice.set('The lyrics window closed. Start output again.');
+      this.notice.set('Lyrics window closed.');
     }
   }, 1000);
   constructor(private realtime: RealtimeSyncService) {
@@ -83,21 +83,39 @@ export class ProjectionDisplayService implements OnDestroy {
       url.searchParams.set('backend', 'emulator');
     return url.toString();
   }
+  // Keep the operator popup on the existing route for local fast updates.
+  publicUrl(mode: 'live' | 'identify' | 'diagnostics' = 'live'): string {
+    // Use the static file both locally and on Hosting: no router rewrite needed.
+    const url = new URL('/display.html', location.origin);
+    url.searchParams.set('room', this.realtime.room());
+    if (new URLSearchParams(location.search).get('backend') === 'emulator') {
+      url.searchParams.set('backend', 'emulator');
+    }
+    if (mode !== 'live') url.searchParams.set(mode, '1');
+    return url.toString();
+  }
+
+  readonly copyManually = signal(false);
+
+  get canChooseScreen(): boolean {
+    return typeof (window as DisplayWindow).getScreenDetails === 'function';
+  }
+
   async copyUrl() {
+    this.copyManually.set(false);
     try {
-      await navigator.clipboard.writeText(this.url());
-      this.notice.set(
-        'Lyrics output URL copied. Add it as a Web Page / Browser Source.',
-      );
+      await navigator.clipboard.writeText(this.publicUrl());
+      this.notice.set('Link copied.');
     } catch {
-      this.notice.set('Copy the output URL from the field below.');
+      this.copyManually.set(true);
+      this.notice.set('Select the link to copy it manually.');
     }
   }
   async check() {
     const api = window as DisplayWindow;
     if (!api.getScreenDetails) {
       this.notice.set(
-        'Automatic display selection is unavailable in this browser. Use desktop Chrome, or open the lyrics window and place it manually.',
+        'Open the lyrics window to move it to another screen.',
       );
       return;
     }
@@ -110,7 +128,7 @@ export class ProjectionDisplayService implements OnDestroy {
       this.screens.set([]);
       this.selectedIndex = -1;
       this.notice.set(
-        'Display access was not granted. Allow window management in site permissions, then check again, or use manual output.',
+        'Allow screen access or open the lyrics window.',
       );
     }
   }
@@ -128,16 +146,14 @@ export class ProjectionDisplayService implements OnDestroy {
           );
     if (screens.length < 2)
       this.notice.set(
-        'No separate display detected. Enable Extend (Windows + P → Extend on Windows), then check again; or show fullscreen lyrics here.',
+        'No second screen found. Check that your display is extended.',
       );
     else if (changed)
       this.notice.set(
-        'Display configuration changed. Confirm the output selection before restarting.',
+        'Screens changed. Choose where to project.',
       );
     else
-      this.notice.set(
-        'Choose the external display. Identify sends a test pattern to that input; Start sends lyrics.',
-      );
+      this.notice.set('');
     if (changed && prior && same < 0) {
       this.selectedIndex = -1;
       this.lastScreen = undefined;
@@ -149,27 +165,26 @@ export class ProjectionDisplayService implements OnDestroy {
   isControllerScreen(screen: OutputScreen) {
     return screen === this.details?.currentScreen;
   }
-  openExternal(identify = false) {
+  openExternal() {
     const screen = this.screens()[this.selectedIndex];
     if (
       !screen ||
       this.screens().length < 2 ||
       this.isControllerScreen(screen)
     ) {
-      this.notice.set('Check displays and select an external output first.');
+      this.notice.set('Choose a second screen.');
       return;
     }
     this.lastScreen = screen;
-    this.open(identify, screen);
+    this.open(screen);
   }
   openManual() {
     this.lastScreen = undefined;
-    this.open(false);
+    this.open();
   }
-  private open(identify: boolean, screen?: OutputScreen) {
+  private open(screen?: OutputScreen) {
     const url = new URL(this.url());
     url.searchParams.set('operator', '1');
-    if (identify) url.searchParams.set('identify', '1');
     const placement = screen
       ? `left=${screen.left},top=${screen.top},width=${screen.width},height=${screen.height}`
       : 'width=1280,height=720';
@@ -182,8 +197,8 @@ export class ProjectionDisplayService implements OnDestroy {
     );
     this.notice.set(
       this.output
-        ? 'Opening output. If fullscreen is blocked, click Make output fullscreen or double-click inside the lyrics window.'
-        : 'Pop-up blocked. Allow pop-ups for Musify, then try again.',
+        ? 'Opening lyrics window…'
+        : 'Allow pop-ups to open the lyrics window.',
     );
   }
   async fullscreenOutput() {
@@ -195,7 +210,7 @@ export class ProjectionDisplayService implements OnDestroy {
       const outputDocument = output.document;
 
       if (outputDocument.fullscreenElement) {
-        this.notice.set('Lyrics output is fullscreen.');
+        this.notice.set('');
         return;
       }
 
@@ -203,8 +218,7 @@ export class ProjectionDisplayService implements OnDestroy {
 
       if (typeof element.requestFullscreen !== 'function') {
         this.notice.set(
-          'Fullscreen is unavailable through this browser. ' +
-          'Select the lyrics window and use the browser fullscreen shortcut.',
+          'Use your browser’s full-screen shortcut in the lyrics window.',
         );
         return;
       }
@@ -221,38 +235,28 @@ export class ProjectionDisplayService implements OnDestroy {
         ...(this.lastScreen ? { screen: this.lastScreen } : {}),
       });
 
-      this.notice.set('Lyrics output is fullscreen.');
+      this.notice.set('');
     } catch {
       this.notice.set(
-        'The browser blocked fullscreen. For automatic fullscreen, ' +
-        'configure this laptop to allow it for Musify. ' +
-        'For this session, double-click inside the lyrics window or press F11 there.',
+        'Click the lyrics window or press Enter there for full screen.',
       );
     }
-  }
-  identifyOff() {
-    this.output?.postMessage(
-      { type: 'musify-identify-off' },
-      window.location.origin,
-    );
   }
   get hasWindow() {
     return !!this.output && !this.output.closed;
   }
   status(expected: string) {
     const receipt = this.receipt();
-    if (!this.hasWindow) return 'No local output window monitored';
+    if (!this.hasWindow) return '';
     if (!receipt || this.tick() - receipt.at > 5000)
-      return 'Waiting for output response';
+      return 'Connecting…';
     if (receipt.failed)
-      return 'Output connection error · check the output setup';
-    if (!receipt.ready) return 'Output loading service';
-    if (!receipt.connected) return 'Output disconnected · last frame held';
-    if (receipt.identifying) return 'Identification pattern showing';
-    if (receipt.fingerprint !== expected) return 'Output catching up';
-    return receipt.fullscreen
-      ? 'Output updated · fullscreen'
-      : 'Output updated · windowed';
+      return 'Can’t connect to output';
+    if (!receipt.ready) return 'Loading…';
+    if (!receipt.connected) return 'Disconnected · holding slide';
+    if (receipt.identifying) return 'Display paused';
+    if (receipt.fingerprint !== expected) return 'Updating…';
+    return receipt.fullscreen ? 'Full screen' : 'Windowed';
   }
   private receive = (event: MessageEvent) => {
     if (event.origin !== window.location.origin || event.source !== this.output)
@@ -265,9 +269,12 @@ export class ProjectionDisplayService implements OnDestroy {
     )
       return;
     this.receipt.set({ ...data, at: Date.now() });
+    if (this.notice() === 'Opening lyrics window…' ||
+        (data.fullscreen && this.notice() === 'Click the lyrics window or press Enter there for full screen.')) {
+      this.notice.set('');
+    }
     if (!this.fullscreenAttempted) {
       this.fullscreenAttempted = true;
-2
       if (!data.fullscreen) {
         void this.fullscreenOutput();
       }

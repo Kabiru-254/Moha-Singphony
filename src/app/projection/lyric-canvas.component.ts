@@ -1,3 +1,4 @@
+import { idleMessage, songReference } from './public-display';
 import {
   Component,
   Input,
@@ -79,6 +80,13 @@ import {
               Confirm this input with the technical team.
             </text>
           </svg>
+        } @else if (!text && standby) {
+          <div class="standby" [class.welcome]="options.idle === 'welcome'">
+            @if (options.idle !== 'welcome') {
+              <img src="/icons/musify-192.png" alt="" />
+            }
+            <span>{{ standby }}</span>
+          </div>
         } @else {
           @if (options.layout === 'subtitles') {
             <svg
@@ -106,6 +114,7 @@ import {
                     <h1>{{ state?.song?.title }}</h1>
                   </div>
                 </header>
+                <div class="title-rule" aria-hidden="true"></div>
               }
               <main appFitDisplay>
                 <div class="fit-content">
@@ -182,9 +191,36 @@ import {
       font-family: Arial, Helvetica, sans-serif;
     }
 
+    .standby {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2.2cqw;
+      background: transparent;
+      color: var(--lyric-ink, #fff);
+      font: 500 6.3cqw/1.12 Georgia, serif;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .standby img { width: 9cqw; border-radius: 2cqw; }
+    .standby span { max-width: 85%; color: inherit; }
+    .standby.welcome { font-size: 4.8cqw; }
+    .title-rule {
+      position: absolute;
+      top: 11.6cqh;
+      left: 5cqw;
+      right: 5cqw;
+      height: max(1px, 0.18cqh);
+      background: var(--lyric-ink, #fff);
+      opacity: .78;
+    }
+
     .song-heading {
       position: absolute;
-      top: 4cqh;
+      top: 2.8cqh;
       left: 5cqw;
       right: 5cqw;
       height: 7cqh;
@@ -268,6 +304,11 @@ import {
       opacity: 1;
     }
 
+    .full-output .song-heading .fit-content,
+    .full-output .song-heading h1 {
+      text-align: center;
+    }
+
     .full-output .song-heading h1 {
       font-size: calc(3.2cqw * var(--copy-scale, 1));
       font-weight: 700;
@@ -275,7 +316,7 @@ import {
     }
 
     .full-output .song-reference {
-      font-size: 2.3cqw;
+      font-size: 1.8cqw;
       font-weight: 650;
       line-height: 1.2;
     }
@@ -313,16 +354,12 @@ export class LyricCanvasComponent implements OnChanges {
     return OUTPUT_BACKGROUNDS[this.options.background];
   }
 
-  get songReference(): string {
-    const song = this.state?.song;
-    if (!song) return '';
+  get standby(): string {
+    return idleMessage(this.state, this.options);
+  }
 
-    return [
-      song.songNo !== undefined && song.songNo !== null
-        ? `No. ${song.songNo}`
-        : '',
-      song.bookTitle || '',
-    ].filter(Boolean).join(' · ');
+  get songReference(): string {
+    return songReference(this.state?.song ?? null);
   }
 
   get lines(): string[] {

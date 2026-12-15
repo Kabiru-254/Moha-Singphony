@@ -11,10 +11,44 @@
       <span class="brand-name">Musify</span>
     </a>
 
-    <span class="header-note">
-      In harmony. In service.
-    </span>
+    @if (pwa.updateReady() || pwa.needsReload()) {
+      <button type="button" class="pwa-button" (click)="reloadApp()"
+        [disabled]="applyingUpdate || updateBlocked">
+        {{ pwa.needsReload() ? 'Reload Musify' : 'Update Musify' }}
+      </button>
+    } @else if (!pwa.installed() && (pwa.canPrompt || pwa.appleMobile || pwa.help())) {
+      <button type="button" class="pwa-button" (click)="pwa.install()"
+        [disabled]="pwa.busy()" [attr.aria-expanded]="pwa.canPrompt ? null : pwa.help()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>
+        </svg>
+        Install Musify
+      </button>
+    } @else {
+      <span class="header-note">In harmony. In service.</span>
+    }
   </header>
+
+  @if (pwa.updateReady() || pwa.needsReload()) {
+    @if (updateBlocked || updateError) {
+      <p class="pwa-note" role="status">
+        {{ updateError || (display.hasWindow
+          ? 'Close the lyrics window after the service to update.'
+          : 'Reconnect and wait for changes to finish saving before reloading.') }}
+      </p>
+    }
+  } @else if (pwa.help() && !pwa.installed()) {
+    <p class="pwa-note" role="status">
+      @if (pwa.appleMobile) {
+        Open in Safari. Tap Share → Add to Home Screen, turn on
+        Open as Web App if shown, then tap Add.
+      } @else {
+        Open your browser menu and choose Install Musify or Add to Home screen, if available.
+      }
+    </p>
+  }
 
   <main>
     <section class="welcome-intro">
@@ -155,7 +189,7 @@
             class="role-card"
             [class.primary-role]="role.primary"
             [class.opening]="openingRole === role.id"
-            [disabled]="openingRole !== null"
+            [disabled]="openingRole !== null || applyingUpdate || realtime.configUnavailable()"
             (click)="join(role)"
             >
             <span class="role-top">

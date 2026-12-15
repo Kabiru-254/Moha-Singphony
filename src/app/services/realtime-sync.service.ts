@@ -4,8 +4,10 @@ import {
   reduceProjection,
   reduceProjectionPerformance,
 } from '../projection/projection-reducer';
+import { displayFrame } from '../projection/public-display';
+import type { LiveServiceSnapshot } from './song.service';
 import { CatalogueService } from '../catalogue/catalogue.service';
-import { Injectable, NgZone, signal } from '@angular/core';
+import { computed, Injectable, NgZone, signal } from '@angular/core';
 import { initializeApp } from 'firebase/app';
 import {
   connectDatabaseEmulator,
@@ -64,6 +66,42 @@ export class RealtimeSyncService {
   private db?: Database;
   private path = '';
   private initialized = false;
+  readonly configUnavailable = signal(false);
+  readonly checkingConfig = signal(false);
+  readonly configIssue = signal<'connection' | 'configuration'>('connection');
+
+  readonly deviceOffline = signal(
+    typeof navigator !== 'undefined' && navigator.onLine === false,
+  );
+  private readonly interrupted = signal(this.deviceOffline());
+  private connectedBefore = false;
+
+  // An initial false from .info/connected is normal. Block immediately on
+  // a real disconnect, but allow a normal first connection to start quietly.
+  readonly controlsPaused = computed(() =>
+    this.deviceOffline() ||
+    this.configUnavailable() ||
+    (this.interrupted() && (
+      !this.connected() || (!this.ready() && !this.error())
+    )),
+  );
+
+  setDeviceOnline(online: boolean): void {
+    this.deviceOffline.set(!online);
+    if (!online) this.interrupted.set(true);
+    // An online event alone never marks the Firebase connection as ready.
+    // The configuration retry listener and the SDK handle their own retries.
+  }
+
+  // Retry only when the configuration failed before Firebase was created.
+  // After startup the Firebase SDK owns reconnection.
+  readonly retryConfig = (): void => {
+    if (!this.configUnavailable() || this.checkingConfig() || this.db) return;
+    window.removeEventListener('online', this.retryConfig);
+    this.error.set('');
+    this.initialized = false;
+    void this.initFromConfig();
+  };
   // Only writes that change live service state or invitation state.
   private readonly pendingLiveWrites = new Set<Promise<void>>();
 
@@ -113,6 +151,7 @@ export class RealtimeSyncService {
       );
 
     return (
+      !this.controlsPaused() &&
       this.connected() &&
       this.ready() &&
       !this.error() &&
@@ -128,21 +167,44 @@ export class RealtimeSyncService {
     this.initialized = true;
 
     try {
-      const response = await fetch('/config.json', {
-        cache: 'no-store',
-      });
-
-      if (!response.ok) {
-        throw new Error('Could not load config.json.');
-      }
-
-      const configFile = await response.json();
-      const config = configFile.realtime as RealtimeConfig;
-
-      if (!config) {
-        throw new Error(
-          'The realtime configuration is missing from config.json.',
-        );
+      let config: RealtimeConfig;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      this.checkingConfig.set(true);
+      let badConfig = false;
+      try {
+        const response = await fetch('/config.json', {
+          cache: 'no-store',
+          headers: { 'ngsw-bypass': 'true' },
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          badConfig = response.status >= 400 && response.status < 500;
+          throw new Error('Configuration request failed.');
+        }
+        const data = await response.json();
+        if (!data?.realtime || typeof data.realtime !== 'object' ||
+            (new URLSearchParams(location.search).get('backend') !== 'emulator'
+              && !data.realtime.firebaseDatabaseUrl)) {
+          badConfig = true;
+          throw new Error('Invalid realtime configuration.');
+        }
+        config = data.realtime;
+        if (this.configUnavailable()) this.interrupted.set(true);
+        this.configUnavailable.set(false);
+        window.removeEventListener('online', this.retryConfig);
+      } catch (err) {
+        const invalid = badConfig || err instanceof SyntaxError;
+        this.configIssue.set(invalid ? 'configuration' : 'connection');
+        this.configUnavailable.set(true);
+        this.error.set(invalid
+          ? 'Musify configuration unavailable.'
+          : 'Cannot connect to Musify.');
+        window.addEventListener('online', this.retryConfig, { once: true });
+        return;
+      } finally {
+        clearTimeout(timeout);
+        this.checkingConfig.set(false);
       }
 
       const params = new URLSearchParams(location.search);
@@ -210,6 +272,8 @@ export class RealtimeSyncService {
 
       this.registerPendingSaveWarning();
     } catch (error) {
+      // Surface setup/validation errors separately from a connection loss.
+      if (!this.connectedBefore) this.interrupted.set(false);
       this.error.set(this.errorMessage(error));
     }
   }
@@ -231,11 +295,22 @@ export class RealtimeSyncService {
       },
     );
 
+    const firstConnectionTimer = setTimeout(() => {
+      if (!this.connectedBefore && !this.error()) this.interrupted.set(true);
+    }, 10000);
+
     onValue(
       ref(this.db, '.info/connected'),
       (snapshot) => {
         this.zone.run(() => {
-          this.connected.set(snapshot.val() === true);
+          const online = snapshot.val() === true;
+          if (online) {
+            clearTimeout(firstConnectionTimer);
+            this.connectedBefore = true;
+          } else if (this.connectedBefore) {
+            this.interrupted.set(true);
+          }
+          this.connected.set(online);
         });
       },
     );
@@ -502,6 +577,7 @@ export class RealtimeSyncService {
     ) {
       data['live'] = {
         ...(data['live'] as Record<string, unknown>),
+        publicDisplay: displayFrame(data['live'] as LiveServiceSnapshot),
         _originId: this.clientId,
       };
     }
@@ -611,6 +687,8 @@ export class RealtimeSyncService {
           ...live,
           _originId: this.clientId,
           _projectionRevision: revision,
+          // The TV frame commits with the slide, including transaction retries.
+          publicDisplay: displayFrame(live),
 
           // State and cues commit together.
           // No second message write is required.
@@ -657,7 +735,13 @@ export class RealtimeSyncService {
             keyChanges = [];
             changedSetlistId = '';
 
-            if (live === null) return null;
+            // A newly created room can change display settings before its first song.
+            // Initialize only through the transaction, so concurrent writes are retried.
+            if (live === null) {
+              if (action.kind !== 'options') return null;
+              const initialized = reduceProjection({}, action);
+              return initialized ? withProjectionMetadata(initialized.room.live, []) : undefined;
+            }
 
             const next = reduceProjectionPerformance(
               live,
@@ -700,10 +784,10 @@ export class RealtimeSyncService {
           'room-transaction',
           ref(this.db!, this.path),
           (current) => {
-            if (current === null) return null;
+            if (current === null && action.kind !== 'options') return null;
 
             const next = reduceProjection(
-              current,
+              current ?? {},
               action,
             );
 

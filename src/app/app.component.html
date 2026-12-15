@@ -1,4 +1,53 @@
 @if (!isProjectionOutput && !display.presentingHere()) {
+  <dialog
+    #offlinePage
+    class="launch-offline"
+    aria-labelledby="launch-title"
+    aria-describedby="launch-message"
+    (cancel)="$event.preventDefault()"
+  >
+    <section>
+      <div class="launch-brand">
+        <img src="/icons/musify-192.png" width="42" height="42" alt="" />
+        Musify
+      </div>
+      @if (realtime.configUnavailable() && realtime.configIssue() === 'configuration') {
+        <h1 id="launch-title">Musify couldn't start</h1>
+        <p id="launch-message">Ask your technical team to check the service
+          configuration, then try again.</p>
+      } @else if (realtime.deviceOffline()) {
+        <h1 id="launch-title">You're offline</h1>
+        <p id="launch-message">Live controls are paused. Connect to Wi-Fi or
+          mobile data to continue.</p>
+      } @else if (realtime.configUnavailable()) {
+        <h1 id="launch-title">Can't reach Musify</h1>
+        <p id="launch-message">Check your internet connection, then try again.</p>
+      } @else {
+        <h1 id="launch-title">Reconnecting to Musify</h1>
+        <p id="launch-message">Live controls are paused until this device
+          reconnects to the service.</p>
+      }
+      @if (realtime.configUnavailable()) {
+        <button type="button" [disabled]="realtime.checkingConfig()"
+          (click)="realtime.retryConfig()">
+          {{ realtime.checkingConfig() ? 'Connecting…' : 'Try again' }}
+        </button>
+      }
+      <div class="launch-status" role="status">
+        @if (realtime.checkingConfig()) {
+          Checking connection…
+        } @else if (realtime.configUnavailable()) {
+          @if (realtime.configIssue() === 'connection') {
+            Musify will also retry when your device comes back online.
+          }
+        } @else {
+          <span class="connection-dot" aria-hidden="true"></span>
+          Your screen will return automatically.
+        }
+      </div>
+    </section>
+  </dialog>
+
   <div
     class="connection-strip"
     role="status"
@@ -12,7 +61,7 @@
     } @else {
       @if (!realtime.connected()) {
         <strong>
-          Disconnected — live controls paused
+          Connecting to service…
         </strong>
       }
       @if (realtime.connected() && !realtime.ready()) {
@@ -52,8 +101,9 @@
     (click)="awake.standby.set(false)"
     >
     <div class="standby-orb" aria-hidden="true"></div>
-    <h1>MOHA Singphony</h1>
-    <p>Connected · {{ realtime.room() }}</p>
+    <h1>Musify</h1>
+    <p>{{ realtime.connected() && realtime.ready() && !realtime.error()
+      ? 'Connected' : 'Not ready' }} · {{ realtime.room() }}</p>
     <button (click)="awake.standby.set(false)">Return to service</button>
   </div>
 }
