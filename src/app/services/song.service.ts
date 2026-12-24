@@ -1,4 +1,4 @@
-import { ProjectionSelection, activeProjectionSelection } from '../projection/projection-state';
+import { ProjectionSelection, activeProjectionSelection, lyricsHidden } from '../projection/projection-state';
 import { parseLyrics } from '../catalogue/catalogue-model';
 import {
   projectionSlides,
@@ -71,6 +71,7 @@ export interface InvitationState {
   resolved: boolean;
 }
 export interface LiveServiceSnapshot {
+  projectionHidden?: boolean;
   projectionOptions?: ProjectionOptions;
   projectionSelection?: ProjectionSelection | null;
   setlist: Setlist;
@@ -98,6 +99,7 @@ export interface ProjectionPreview {
   providedIn: 'root',
 })
 export class SongService {
+  private projectionHidden = false;
   readonly projectionSelection$ = new BehaviorSubject<ProjectionSelection | null>(null);
   readonly projectionOptions$ = new BehaviorSubject<ProjectionOptions>({
     ...DEFAULT_PROJECTION,
@@ -201,6 +203,7 @@ export class SongService {
 
   snapshot(): LiveServiceSnapshot {
     return {
+      projectionHidden: this.projectionHidden,
       projectionOptions: this.projectionOptions$.value,
       projectionSelection: this.projectionSelection$.value,
       setlist: this.broadcastSetlistSubject.value,
@@ -215,6 +218,7 @@ export class SongService {
   }
 
   ingestLive(value: LiveServiceSnapshot | null): void {
+    this.projectionHidden = value ? lyricsHidden(value) : false;
     this.projectionOptions$.next(projectionOptions(value?.projectionOptions));
     this.projectionSelection$.next(value ? activeProjectionSelection(value) : null);
     const setlist = value?.setlist
@@ -1323,7 +1327,7 @@ export class SongService {
 
     this.messageService.updateCurrentSong(
       {
-        projection: { ...slide, blank: false },
+        projection: { ...slide, blank: this.projectionHidden },
         activeStepId: step?.id ?? null,
         stepInstruction:
           step?.instruction || whole?.instruction || '',
@@ -1377,7 +1381,7 @@ export class SongService {
       this.messageService.updateCurrentSong(
         {
           projection: page
-            ? { ...page, blank: prior.blank, resumeOffset: offset }
+            ? { ...page, blank: this.projectionHidden, resumeOffset: offset }
             : null,
         },
         RecipientRole.PROJECTION_TEAM,
@@ -1391,6 +1395,7 @@ export class SongService {
   blankProjection(playbackId: string, blank: boolean): boolean {
     const state = this.currentState();
     if (state.playbackId !== playbackId || !state.projection) return false;
+    this.projectionHidden = blank;
     this.messageService.updateCurrentSong(
       { projection: { ...state.projection, blank } },
       RecipientRole.PROJECTION_TEAM,

@@ -1,22 +1,3 @@
-<!-- Outside the disabled controls so a leader can always be selected. -->
-<details
-  class="leader-profile-toggle"
-  [open]="!catalogue.activeLeader()"
-  >
-  <summary>
-    <span>
-      Leading:
-      <strong>
-        {{ catalogue.activeLeader()?.name || 'Select song leader' }}
-      </strong>
-    </span>
-
-    <span class="profile-action">Change</span>
-  </summary>
-
-  <app-leader-profile></app-leader-profile>
-</details>
-
 <fieldset
   class="live-page"
   [disabled]="!realtime.canSend || !catalogue.activeLeader()"
@@ -267,6 +248,21 @@
             {{ item }}
           </button>
         }
+        <button type="button" class="repeat-command"
+          [disabled]="!repeatable || !realtime.canSend"
+          (click)="repeatLastCommand()"
+          [title]="repeatable ? repeatable.target + ' · ' + repeatable.label : 'Send a command first'">
+          <span class="repeat-heading">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/>
+            </svg>
+            Repeat last command
+          </span>
+          @if (repeatable; as last) {
+            <small>{{ last.target }} · {{ last.label }}</small>
+          }
+        </button>
       </div>
     </section>
 

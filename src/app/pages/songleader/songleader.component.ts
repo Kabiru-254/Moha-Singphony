@@ -1,6 +1,5 @@
 import { CatalogueService } from '../../catalogue/catalogue.service';
 import { SongPickerService } from '../../catalogue/song-picker.service';
-import { LeaderProfileComponent } from '../../catalogue/leader-profile.component';
 import { InvitationStatusComponent } from '../../shared/invitation-status/invitation-status.component';
 import { CueInboxService } from '../../services/cue-inbox.service';
 
@@ -36,7 +35,6 @@ import { ProjectionShareComponent } from '../../shared/projection-share/projecti
   selector: 'app-songleader',
   standalone: true,
   imports: [
-    LeaderProfileComponent,
     InvitationStatusComponent,
     FormsModule,
     RouterLink,
@@ -65,6 +63,8 @@ export class SongleaderComponent implements OnInit, OnDestroy {
   }
 
   readonly recipients = [
+    { value: RecipientRole.PROJECTION_TEAM, label: 'Projection' },
+    { value: RecipientRole.INTERPRETER, label: 'Interpreter' },
     { value: RecipientRole.PASTOR, label: 'Pastor' },
     {
       value: RecipientRole.MUSICIAN,
@@ -201,6 +201,11 @@ export class SongleaderComponent implements OnInit, OnDestroy {
         this.songs.broadcastSetlist$,
         this.songs.broadcastSetlistId$,
       ]).subscribe(([state, setlist, broadcastId]) => {
+        if (this.state?.playbackId !== state.playbackId ||
+            !!this.state?.isPrayer !== !!state.isPrayer ||
+            (this.lastCommand?.key && this.lastCommand.key !== state.currentKey)) {
+          this.lastCommand = null;
+        }
         this.state = state;
 
         this.broadcast = setlist.id ? setlist : null;
@@ -220,7 +225,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.songs.setDirectKey(key);
+    this.captureCommand(() => this.songs.setDirectKey(key));
   }
 
   transpose(step: -1 | 1): void {
@@ -228,7 +233,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.songs.transposeCurrent(step);
+    this.captureCommand(() => this.songs.transposeCurrent(step));
   }
 
   askKey(): void {
@@ -238,7 +243,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
 
     // Updates the persistent key and emits one key-change cue.
     // The musicians display will render "?" as "WHAT KEY?".
-    this.songs.setDirectKey('?');
+    this.captureCommand(() => this.songs.setDirectKey('?'));
   }
 
   // --------------------------------------------------
@@ -296,7 +301,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
     );
   }
   step(id: string): void {
-    if (this.realtime.canSend) this.songs.requestProjection(id);
+    if (this.realtime.canSend) this.captureCommand(() => this.songs.requestProjection(id));
   }
   resume(): void {
     if (this.realtime.canSend) this.songs.resumeSetlist();
@@ -312,88 +317,86 @@ export class SongleaderComponent implements OnInit, OnDestroy {
   // Temporary musical cues
   // --------------------------------------------------
 
-  cue(text: string): void {
-    if (!this.realtime.canSend) {
-      return;
-    }
+  // Only deliberate actions on this desk are repeatable. Never replay a
+  // state mutation (e.g. transpose), a received cue, or a service action.
+  lastCommand: {
+    message: Pick<Message, 'type' | 'content' | 'sender' | 'recipients'>;
+    leader: string;
+    key?: string;
+    label: string;
+    target: string;
+  } | null = null;
 
-    const isTempoCue = text === 'FASTER' || text === 'SLOWER';
-
-    this.messages.sendMessage({
-      type: isTempoCue
-        ? MessageType.TEMPO_CHANGE
-        : MessageType.MUSICAL_INSTRUCTION,
-
-      content: isTempoCue
-        ? { direction: text.toLowerCase() }
-        : { instruction: text },
-
-      sender: RecipientRole.SONG_LEADER,
-      recipients: [RecipientRole.MUSICIAN],
-    });
-
-    this.activeCue = text;
-
-    if (this.cueTimer) {
-      clearTimeout(this.cueTimer);
-    }
-
-    // This timer controls button feedback only.
-    // The receiving screen controls the four-second cue display.
-    this.cueTimer = setTimeout(() => {
-      this.activeCue = '';
-    }, 900);
+  get repeatable() {
+    const last = this.lastCommand;
+    return last && last.leader === this.catalogue.selectedLeader() ? last : null;
   }
 
-  // --------------------------------------------------
-  // Custom messages
-  // --------------------------------------------------
+  private captureCommand(action: () => void): void {
+    // SongService emits the actual resulting key or projection request
+    // synchronously; keep the payload, not the original action or expiry.
+    const sub = this.messages.messagesLocal$.subscribe(message => {
+      if (message.sender !== RecipientRole.SONG_LEADER) return;
+      const { type, content, sender, recipients } = message;
+      this.lastCommand = {
+        message: { type, content: { ...content }, sender, recipients: [...recipients] },
+        leader: this.catalogue.selectedLeader(),
+        key: content.key,
+        label: this.messageText(message),
+        target: recipients.map(role =>
+          this.recipients.find(r => r.value === role)?.label ?? role
+        ).join(', '),
+      };
+    });
+    try { action(); } finally { sub.unsubscribe(); }
+  }
+
+  repeatLastCommand(): void {
+    const last = this.repeatable;
+    if (!last || !this.realtime.canSend || !this.catalogue.activeLeader()) return;
+    this.messages.sendMessage(last.message);
+    this.highlight(last.label);
+  }
+
+  private highlight(text: string): void {
+    this.activeCue = text;
+    clearTimeout(this.cueTimer);
+    this.cueTimer = setTimeout(() => this.activeCue = '', 900);
+  }
+
+  private sendCommand(type: MessageType, content: Record<string, string>,
+                      recipients: RecipientRole[], label: string): void {
+    if (!this.realtime.canSend) return;
+    this.captureCommand(() => this.messages.sendMessage({
+      type, content, sender: RecipientRole.SONG_LEADER, recipients,
+    }));
+    this.highlight(label);
+  }
+
+  cue(text: string): void {
+    const tempo = text === 'FASTER' || text === 'SLOWER';
+    this.sendCommand(
+      tempo ? MessageType.TEMPO_CHANGE : MessageType.MUSICAL_INSTRUCTION,
+      tempo ? { direction: text.toLowerCase() } : { instruction: text },
+      [RecipientRole.MUSICIAN], text,
+    );
+  }
 
   sendCustom(): void {
     const text = this.customText.trim();
-
-    if (!this.realtime.canSend || !text || !this.customRecipients.length) {
-      return;
-    }
-
-    // "Everyone" already includes all individual roles.
+    if (!this.realtime.canSend || !text || !this.customRecipients.length) return;
     const recipients = this.customRecipients.includes(RecipientRole.ALL)
-      ? [RecipientRole.ALL]
-      : [...new Set(this.customRecipients)];
-
-    this.messages.sendMessage({
-      type: MessageType.CUSTOM_MESSAGE,
-      content: { text },
-      sender: RecipientRole.SONG_LEADER,
-      recipients,
-    });
-
+      ? [RecipientRole.ALL] : [...new Set(this.customRecipients)];
+    this.sendCommand(MessageType.CUSTOM_MESSAGE, { text }, recipients, text);
     this.customText = '';
   }
 
   sendSoundCue(text: string): void {
-    if (!this.realtime.canSend) {
-      return;
-    }
+    this.sendCommand(MessageType.SOUND_REQUEST, { request: text }, [RecipientRole.SOUND_TEAM], text);
+  }
 
-    this.messages.sendMessage({
-      type: MessageType.SOUND_REQUEST,
-      content: {
-        request: text,
-      },
-      sender: RecipientRole.SONG_LEADER,
-      recipients: [RecipientRole.SOUND_TEAM],
-    });
-
-    this.activeCue = text;
-
-    if (this.cueTimer) {
-      clearTimeout(this.cueTimer);
-    }
-
-    this.cueTimer = setTimeout(() => {
-      this.activeCue = '';
-    }, 900);
+  sendDeaconCue(text: string): void {
+    this.sendCommand(MessageType.SERVICE_COORDINATION, { text }, [RecipientRole.DEACON], text);
   }
 
   // --------------------------------------------------
@@ -461,7 +464,13 @@ export class SongleaderComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.cue('Play groove at your discretion until done');
+    this.lastCommand = null;
+    this.messages.sendMessage({
+      type: MessageType.MUSICAL_INSTRUCTION,
+      content: { instruction: 'Play groove at your discretion until done' },
+      sender: RecipientRole.SONG_LEADER,
+      recipients: [RecipientRole.MUSICIAN],
+    });
 
     this.songs.startEnding(seconds);
   }
@@ -504,28 +513,5 @@ export class SongleaderComponent implements OnInit, OnDestroy {
     this.customRecipients = selected.includes(role)
       ? selected.filter((recipient) => recipient !== role)
       : [...selected, role];
-  }
-
-  sendDeaconCue(text: string): void {
-    if (!this.realtime.canSend) {
-      return;
-    }
-
-    this.messages.sendMessage({
-      type: MessageType.SERVICE_COORDINATION,
-      content: { text },
-      sender: RecipientRole.SONG_LEADER,
-      recipients: [RecipientRole.DEACON],
-    });
-
-    this.activeCue = text;
-
-    if (this.cueTimer) {
-      clearTimeout(this.cueTimer);
-    }
-
-    this.cueTimer = setTimeout(() => {
-      this.activeCue = '';
-    }, 900);
   }
 }

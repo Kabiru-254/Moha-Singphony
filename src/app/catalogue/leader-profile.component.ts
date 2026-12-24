@@ -11,7 +11,7 @@ import { CatalogueService } from './catalogue.service';
         >Who is leading?<select
         [ngModel]="catalogue.selectedLeader()"
         (ngModelChange)="catalogue.chooseLeader($event)"
-        [disabled]="!catalogue.ready()"
+        [disabled]="!catalogue.ready() || !!catalogue.lockedLeader()"
         >
         <option value="">Select song leader</option>
         @for (person of people(); track person) {

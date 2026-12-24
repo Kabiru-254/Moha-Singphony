@@ -12,6 +12,40 @@
   <meta name="apple-mobile-web-app-title" content="Musify">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
+  <script>
+    // Run before external fonts, polyfills and Angular. Keep this ES5.
+    (function () {
+      var path = location.pathname, query = location.search;
+      var display = /^\/display\/([A-Za-z0-9_-]{1,80})\/?$/.exec(path);
+      var room = /[?&]room=([A-Za-z0-9_-]{1,80})(?:&|$)/.exec(query);
+      var r = display ? display[1] : room ? room[1] : '';
+      var viewer = !!display || path === '/projection-output';
+      var address = viewer && r ? '/display.html?room=' + r :
+        '/tv.html?room=' + r + (path === '/musician' ? '&band=1' : '');
+      if (path === '/display.html' || path === '/tv.html' ||
+          /[?&](full|manage)=1(?:&|$)/.test(query)) return;
+      var supported = 'noModule' in document.createElement('script') &&
+        window.Promise && window.fetch && window.URLSearchParams && window.ResizeObserver &&
+        window.structuredClone && window.crypto && window.crypto.randomUUID;
+      if (!supported || display) { location.replace(address); return; }
+      function ready() {
+        var root = document.getElementsByTagName('app-root')[0];
+        return root && root.getAttribute('ng-version');
+      }
+      window.musifyBasic = function () { if (!ready()) location.replace(address); };
+      window.addEventListener('error',function(e) {
+        var t = e.target;
+        if (navigator.onLine === false) return;
+        if ((t && t.tagName === 'SCRIPT' && t.type === 'module') ||
+            (e.error && e.error.name === 'SyntaxError' && /\.js(\?|$)/.test(e.filename || '')))
+          window.musifyBasic();
+      },true);
+      window.setTimeout(function () {
+        var link = document.getElementById('tv-link');
+        if (!ready() && link) { link.href = address; link.style.display = 'block'; }
+      },10000);
+    }());
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&display=swap" rel="stylesheet">
@@ -38,6 +72,9 @@
   </script>
 </head>
 <body class="mat-typography">
-  <app-root></app-root>
+  <app-root>
+    <a id="tv-link" style="display:none;margin:12% auto;text-align:center;font:24px Arial;color:#315945" href="/tv.html">Open Musify TV</a>
+    <noscript>Musify needs JavaScript to receive live updates. Enable JavaScript or connect a device using HDMI.</noscript>
+  </app-root>
 </body>
 </html>

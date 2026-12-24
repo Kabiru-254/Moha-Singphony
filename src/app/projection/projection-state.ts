@@ -9,8 +9,19 @@ export function activeProjectionSelection(live: LiveServiceSnapshot): Projection
   return selection && (selection.basePlaybackId || null) === (live.current.playbackId || null)
     && !live.ended && !live.current.isPrayer ? selection : null;
 }
+// Visibility belongs to the output, not a particular song or slide.
+// Older rooms only recorded it on the active slide.
+export function lyricsHidden(live: LiveServiceSnapshot): boolean {
+  const state = activeProjectionSelection(live)?.state ?? live.current;
+  return live.projectionHidden ?? !!state.projection?.blank;
+}
+
 export function projectionState(live: LiveServiceSnapshot): CurrentSongState {
-  return activeProjectionSelection(live)?.state || live.current;
+  const state = activeProjectionSelection(live)?.state ?? live.current;
+  const slide = state.projection;
+  const blank = live.projectionHidden;
+  if (!slide || blank == null || slide.blank === blank) return state;
+  return { ...state, projection: { ...slide, blank } };
 }
 export interface ProjectionSelection {
   basePlaybackId: string | null;

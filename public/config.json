@@ -4,6 +4,9 @@
     "provider": "firebase",
     "firebaseDatabaseUrl": "https://moha-singphony-default-rtdb.europe-west1.firebasedatabase.app",
     "projectId": "moha-singphony",
-    "roomId": "local-test"
+    "roomId": "local-test",
+    "apiKey": "AIzaSyCmaG2JMHbwB4eKOru8ssRaOO0WfQPV35s",
+    "authDomain": "moha-singphony.firebaseapp.com",
+    "appId": "1:627927967504:web:6f223ce3e44691960da795"
   }
 }

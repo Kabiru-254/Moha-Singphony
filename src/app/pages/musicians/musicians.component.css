@@ -1,3 +1,5 @@
+@import '../../shared/cue-glow.css';
+
 :host {
   display: block;
   color-scheme: light;
@@ -206,21 +208,11 @@ footer {
   color: #5f754e;
 }
 .cue-active {
-  background: #fff0a5;
-  box-shadow: inset 0 0 0 8px #e8a600;
-  animation: screen-a 1.2s ease-out;
+  background: linear-gradient(rgba(var(--cue-rgb), .14), rgba(var(--cue-rgb), .06)), #fff;
 }
-.cue-active.alternate {
-  animation-name: screen-b;
-}
-.cue-active.reinforced {
-  background: #ffe1a0;
-  box-shadow: inset 0 0 0 12px #b76e00;
-}
-.cue-active .instruction {
-  background: #ffe57b;
-  border-color: #a46b00;
-  color: #382600;
+.cue-active .instruction small, .cue-active .instruction span,
+.cue-active .instruction b {
+  color: inherit;
 }
 .fullscreen-error {
   position: absolute;
@@ -229,22 +221,6 @@ footer {
   background: #fff4cf;
   padding: 10px;
   z-index: 4;
-}
-@keyframes screen-a {
-  from {
-    background: #ffd400;
-  }
-  to {
-    background: #fff0a5;
-  }
-}
-@keyframes screen-b {
-  from {
-    background: #ffd400;
-  }
-  to {
-    background: #fff0a5;
-  }
 }
 @media (max-aspect-ratio: 4/5) {
   .musician-screen {

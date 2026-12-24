@@ -1,5 +1,6 @@
+import { CustomSongDialog } from '../../catalogue/custom-song-dialog';
 import { ProjectionViewService } from '../../projection/projection-view.service';
-import { activeProjectionSelection, projectionState } from '../../projection/projection-state';
+import { activeProjectionSelection, lyricsHidden, projectionState } from '../../projection/projection-state';
 import {
   Component,
   HostListener,
@@ -52,6 +53,8 @@ export class ProjectionTeamComponent implements OnDestroy {
   @ViewChild('presenter') presenter?: ElementRef<HTMLElement>;
   @ViewChild('projectionControls') projectionControls?: ElementRef<HTMLElement>;
   lyricDraft = '';
+  lyricTitle = '';
+  savedCopy = '';
   editingLyrics = false;
   private lyricPlaybackId = '';
   get busy() {
@@ -68,8 +71,17 @@ export class ProjectionTeamComponent implements OnDestroy {
   editLyrics() {
     const state = projectionState(this.view.live);
     this.lyricDraft = state.song?.lyrics ?? '';
+    this.lyricTitle = state.song?.title ?? '';
+    this.savedCopy = '';
     this.lyricPlaybackId = state.playbackId ?? '';
     this.editingLyrics = true;
+  }
+  async saveCopy() {
+    const result = await this.newSong.addSong({ title: this.lyricTitle, lyrics: this.lyricDraft });
+    if (result) {
+      this.savedCopy = (result.created ? 'Saved' : 'Already saved') +
+        ' in Custom Additions · ' + result.song.songNo + '. Live lyrics unchanged.';
+    }
   }
   async saveLyrics() {
     if (!this.lyricPlaybackId) return;
@@ -183,6 +195,7 @@ export class ProjectionTeamComponent implements OnDestroy {
   }
   constructor(
     public picker: SongPickerService,
+    private readonly newSong: CustomSongDialog,
     public realtime: RealtimeSyncService,
     public songs: SongService,
     public messages: MessageService,
@@ -190,6 +203,7 @@ export class ProjectionTeamComponent implements OnDestroy {
     public display: ProjectionDisplayService,
     public view: ProjectionViewService,
   ) {
+    void this.display.detectIfAllowed();
     this.vm$ = combineLatest([
       songs.broadcastSetlist$,
       songs.projectionPreview$,
@@ -219,6 +233,7 @@ export class ProjectionTeamComponent implements OnDestroy {
 
         return {
           live,
+          hidden: lyricsHidden(view.live),
           independent: !!selection && !selection.awaitingLeader,
           waitingLeader: !!selection?.awaitingLeader,
           leaderCurrent,

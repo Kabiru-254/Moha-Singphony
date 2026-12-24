@@ -2,7 +2,7 @@
 import { Component, OnInit } from '@angular/core';
 import { PwaService } from '../../services/pwa.service';
 import { ProjectionDisplayService } from '../../projection/projection-display.service';
-import { FormsModule } from '@angular/forms';
+
 
 import { RealtimeSyncService } from '../../services/realtime-sync.service';
 
@@ -19,14 +19,13 @@ interface RoleOption {
 @Component({
   selector: 'app-role-selection',
   standalone: true,
-  imports: [FormsModule],
+  imports: [],
   templateUrl: './role-selection.component.html',
   styleUrl: './role-selection.component.css',
 })
 export class RoleSelectionComponent implements OnInit {
   roomCode = '';
   error = '';
-  copyMessage = '';
   openingRole: string | null = null;
 
   readonly roles: RoleOption[] = [
@@ -132,7 +131,7 @@ export class RoleSelectionComponent implements OnInit {
     try {
       await this.realtime.flush();
       if (this.updateBlocked || location.pathname !== '/role-selection') return;
-      // Keep the room the operator typed, including case and emulator settings.
+      // Keep the room code, including case.
       const url = new URL(location.href);
       if (this.validRoom) url.searchParams.set('room', this.selectedRoom);
       else if (!this.selectedRoom) url.searchParams.delete('room');
@@ -146,20 +145,8 @@ export class RoleSelectionComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const params = new URLSearchParams(location.search);
-    const roomFromLink = params.get('room');
-
-    if (roomFromLink) {
-      // Preserve an existing room exactly; Firebase paths are case-sensitive.
-      this.roomCode = roomFromLink;
-      return;
-    }
-
-    try {
-      this.roomCode = localStorage.getItem('musify:last-room') || '';
-    } catch {
-      this.roomCode = '';
-    }
+    this.roomCode = this.realtime.access.room();
+    this.realtime.access.catalogue.startLeaders();
   }
 
   get selectedRoom(): string {
@@ -168,15 +155,6 @@ export class RoleSelectionComponent implements OnInit {
 
   get validRoom(): boolean {
     return /^[a-zA-Z0-9_-]{1,80}$/.test(this.selectedRoom);
-  }
-
-  get invitationLink(): string {
-    return this.validRoom ? this.buildUrl('/role-selection') : '';
-  }
-
-  onRoomChanged(): void {
-    this.error = '';
-    this.copyMessage = '';
   }
 
   async join(role: RoleOption): Promise<void> {
@@ -206,7 +184,11 @@ export class RoleSelectionComponent implements OnInit {
         // Remembering the room is optional.
       }
 
-      // A reload ensures Firebase reconnects to the selected room.
+      if (role.id === 'leader' && this.selectedRoom === this.realtime.access.room()) {
+        if (!await this.realtime.access.openLeader()) this.openingRole = null;
+        return;
+      }
+      // Reload for room changes and the other role-specific displays.
       location.assign(this.buildUrl(role.route));
     } catch {
       this.error =
@@ -215,29 +197,10 @@ export class RoleSelectionComponent implements OnInit {
     }
   }
 
-  async copyInvitation(): Promise<void> {
-    if (!this.validRoom) {
-      return;
-    }
-
-    try {
-      await navigator.clipboard.writeText(this.invitationLink);
-      this.copyMessage = 'Join link copied.';
-    } catch {
-      this.copyMessage = 'Select and copy the link shown below.';
-    }
-  }
-
   private buildUrl(path: string): string {
     const url = new URL(path, location.origin);
-    const currentParams = new URLSearchParams(location.search);
 
     url.searchParams.set('room', this.selectedRoom);
-
-    // Keep local testing on the emulator when opening another screen.
-    if (currentParams.get('backend') === 'emulator') {
-      url.searchParams.set('backend', 'emulator');
-    }
 
     return url.toString();
   }

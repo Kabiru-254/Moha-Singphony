@@ -67,104 +67,11 @@
       </p>
     </section>
 
-    <section
-      class="room-card"
-      aria-labelledby="room-heading"
-      >
-      <div class="step-heading">
-        <span class="step-number" aria-hidden="true">1</span>
-
-        <div>
-          <h2 id="room-heading">Enter your church room</h2>
-
-          <p>
-            Use the same code on every device in your team.
-          </p>
-        </div>
-      </div>
-
-      <div class="room-entry">
-        <label class="room-field" for="room-code">
-          <span>Church room code</span>
-
-          <div class="input-shell">
-            <span class="material-icons" aria-hidden="true">
-              meeting_room
-            </span>
-
-            <input
-              id="room-code"
-              type="text"
-              name="roomCode"
-              [(ngModel)]="roomCode"
-              (ngModelChange)="onRoomChanged()"
-              [disabled]="openingRole !== null"
-              [attr.aria-invalid]="error ? 'true' : null"
-              aria-describedby="room-help room-error"
-              placeholder="e.g. moha-kikuyu"
-              maxlength="80"
-              autocomplete="off"
-              autocapitalize="none"
-              spellcheck="false"
-              />
-          </div>
-        </label>
-
-        <button
-          type="button"
-          class="share-button"
-          [disabled]="!validRoom || openingRole !== null"
-          (click)="copyInvitation()"
-          >
-          <span class="material-icons" aria-hidden="true">
-            link
-          </span>
-
-          Copy join link
-        </button>
-      </div>
-
-      <p id="room-help" class="field-help">
-        Room codes are case-sensitive. A shared join link avoids
-        typing the code differently on another device.
-      </p>
-
-      <p
-        id="room-error"
-        class="error-message"
-        role="alert"
-        >
-        {{ error }}
-      </p>
-
-      @if (validRoom) {
-        <div class="room-confirmation">
-          <span class="room-indicator" aria-hidden="true"></span>
-          <span>
-            Selected room:
-            <strong>{{ selectedRoom }}</strong>
-          </span>
-          <small>This identifies the room, not its connection status.</small>
-        </div>
-      }
-
-      @if (copyMessage) {
-        <div class="invitation-result">
-          <p role="status">{{ copyMessage }}</p>
-          <input
-            type="text"
-            [value]="invitationLink"
-            readonly
-            aria-label="Join link"
-            />
-        </div>
-      }
-    </section>
-
+    @if (error) { <p role="alert">{{error}}</p> }
     <section class="roles-section" aria-labelledby="roles-heading">
       <div class="roles-heading">
         <div class="step-heading">
-          <span class="step-number" aria-hidden="true">2</span>
+          <span class="step-number" aria-hidden="true">1</span>
 
           <div>
             <h2 id="roles-heading">How are you serving today?</h2>

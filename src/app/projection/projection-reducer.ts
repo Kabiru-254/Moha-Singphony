@@ -190,7 +190,7 @@ export function reduceProjection(
       tempo: 0,
       isPlaying: true,
       isPrayer: false,
-      projection: { ...first, blank: false },
+      projection: { ...first, blank: !!live.projectionHidden },
       activeStepId: null,
       stepInstruction: '',
     };
@@ -364,6 +364,7 @@ export function reduceProjection(
 
   return finish({
     ...leaderLive,
+    projectionHidden: after.projectionHidden,
     projectionOptions: after.projectionOptions,
     projectionSelection: {
       ...selection,

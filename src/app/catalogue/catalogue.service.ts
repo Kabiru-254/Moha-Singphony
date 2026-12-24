@@ -17,28 +17,39 @@ import {
   effectiveSong,
   readSourceSong,
   CORE_BOOKS,
+  CUSTOM_BOOK,
+  parseLyrics,
 } from './catalogue-model';
 
 @Injectable({ providedIn: 'root' })
 export class CatalogueService {
   readonly source = signal<Record<string, CatalogueSong>>({});
   readonly books = signal<CatalogueBook[]>([]);
+  private readonly custom = signal<Record<string, CatalogueSong>>({});
+  readonly availableBooks = computed(() =>
+    Object.keys(this.custom()).length ? [CUSTOM_BOOK, ...this.books()] : this.books(),
+  );
   readonly overrides = signal<Record<string, SongOverride>>({});
   readonly leaders = signal<Record<string, LeaderProfile>>({});
   readonly keys = signal<Record<string, Record<string, string>>>({});
+  readonly lockedLeader = signal('');
   readonly selectedLeader = signal('');
   readonly enabledBooks = signal<number[]>([...CORE_BOOKS]);
   readonly activeLeader = computed<LeaderProfile | null>(
     () => this.leaders()[this.selectedLeader()] ?? null,
   );
   readonly songs = computed(() =>
-    Object.values(this.source())
+    [...Object.values(this.source()), ...Object.values(this.custom())]
       .filter(Boolean)
       .map((s) => effectiveSong(s, this.overrides()[s.songId])),
   );
   // Shared across picker instances; key/profile/cue changes do not rebuild it.
   readonly searchIndex = computed(() => new SongSearchIndex(this.songs()));
-  readonly ready = signal(false);
+  readonly leadersReady = signal(false);
+  readonly leaderLoadError = signal('');
+  private rosterStarted = false;
+  private readonly catalogueLoaded = signal(false);
+  readonly ready = computed(() => this.leadersReady() && this.catalogueLoaded());
   readonly loading = signal(false);
   readonly pending = signal(0);
   private readonly writes = new Set<Promise<unknown>>();
@@ -78,15 +89,32 @@ export class CatalogueService {
     }
     if (this.requested) this.start();
   }
+  // Read just the roster; a confirmed empty roster is also ready.
+  startLeaders(): void {
+    if (!this.db || this.rosterStarted) return;
+    this.rosterStarted = true;
+    this.leaderLoadError.set('');
+    onValue(ref(this.db, this.path + '/leaders'), snapshot => {
+      this.leaders.set(snapshot.val() || {});
+      this.leadersReady.set(true);
+    }, () => {
+      this.rosterStarted = false;
+      this.leadersReady.set(false);
+      this.leaderLoadError.set('Could not load names. Check your room access.');
+    });
+  }
+
   start(): void {
     this.requested = true;
     if (!this.db || this.listening) return;
     this.listening = true;
+    this.startLeaders();
     // Separate from the live room: cues never re-download the catalogue.
     const loaded = new Set<string>();
     // Warm cached results without ever replacing a newer Firebase snapshot.
     void catalogueCache(this.cacheKey).then((cached) => {
       if (!cached || cached.version !== 1) return;
+      if (!loaded.has('customSongs')) this.custom.set(cached.customSongs || {});
       if (!loaded.has('source')) this.source.set(cached.source || {});
       if (!loaded.has('overrides')) this.overrides.set(cached.overrides || {});
       if (!loaded.has('meta')) {
@@ -95,10 +123,10 @@ export class CatalogueService {
       }
     });
     const persist = () => {
-      if (!['source', 'overrides', 'meta'].every((key) => loaded.has(key))) return;
+      if (!['source', 'customSongs', 'overrides', 'meta'].every((key) => loaded.has(key))) return;
       clearTimeout(this.cacheTimer);
       this.cacheTimer = setTimeout(() => void catalogueCache(this.cacheKey, {
-        version: 1, source: this.source(), overrides: this.overrides(),
+        version: 1, source: this.source(), customSongs: this.custom(), overrides: this.overrides(),
         books: this.books(), lastSync: this.lastSync(),
       }), 300);
     };
@@ -108,11 +136,12 @@ export class CatalogueService {
         (snapshot) => {
           apply(snapshot.val());
           loaded.add(child);
-          this.ready.set(loaded.size === 5);
-          if (['source', 'overrides', 'meta'].includes(child)) persist();
+          this.catalogueLoaded.set(['source', 'customSongs', 'meta', 'overrides', 'keys'].every(key => loaded.has(key)));
+          if (['source', 'customSongs', 'overrides', 'meta'].includes(child)) persist();
         },
         (error) => this.error.set(`Catalogue could not load: ${error.message}`),
       );
+    listen('customSongs', (data) => this.custom.set(data || {}));
     listen('source', (data) => {
       if (JSON.stringify(this.source()) !== JSON.stringify(data || {})) this.source.set(data || {});
     });
@@ -125,18 +154,19 @@ export class CatalogueService {
     listen('overrides', (data) => {
       if (JSON.stringify(this.overrides()) !== JSON.stringify(data || {})) this.overrides.set(data || {});
     });
-    listen('leaders', (data) => this.leaders.set(data || {}));
     listen('keys', (data) => this.keys.set(data || {}));
   }
   chooseLeader(id: string): void {
-    if (id && !this.leaders()[id]) return;
+    if (this.lockedLeader() || (id && !this.leaders()[id])) return;
     this.selectedLeader.set(id);
     try {
       localStorage.setItem(`musify:leader:${this.room}`, id);
     } catch {}
   }
   async createLeader(name: string): Promise<void> {
-    this.requireWrite();
+    if (!this.db || !this.leadersReady() || !this.writable()) {
+      throw new Error('Wait for the room connection before adding a leader.');
+    }
     const clean = name.trim();
     if (!clean || clean.length > 80)
       throw new Error('Enter a name of 1–80 characters.');
@@ -205,13 +235,54 @@ export class CatalogueService {
       set(ref(this.db!, `${this.path}/keys/${leaderId}/${songId}`), key),
     );
   }
+  async addCustomSong(title: string, lyrics: string): Promise<{song: CatalogueSong; created: boolean}> {
+    this.requireWrite();
+    title = title.trim();
+    lyrics = lyrics.replace(/\r\n?/g, '\n').trim();
+    if (!title || title.length > 180) throw new Error('Enter a title of up to 180 characters.');
+    if (lyrics.length > 50000 || !parseLyrics(lyrics).some(block => block.text.trim()))
+      throw new Error('Enter lyrics of up to 50,000 characters, including at least one line to sing.');
+
+    const matches = (song: CatalogueSong) =>
+      song.title.trim().toLowerCase() === title.toLowerCase() && song.lyrics.trim() === lyrics;
+    const existing = this.songs().find(s => s.book === CUSTOM_BOOK.bookId && matches(s));
+    if (existing) return {song: existing, created: false};
+
+    // Reserve only the new song's slot. Two devices can propose the same
+    // number; the loser reuses identical content or moves to the next slot.
+    let number = Object.values(this.custom()).reduce((n, song) => Math.max(n, song.songNo), 0);
+    for (let attempt = 0; attempt < 12; attempt++) {
+      this.requireWrite();
+      number++;
+      const song: CatalogueSong = {
+        songId: -number, songNo: number, book: CUSTOM_BOOK.bookId, title, lyrics, alias: '',
+      };
+      const result = await this.track(runTransaction(
+        ref(this.db!, `${this.path}/customSongs/${song.songId}`),
+        current => current == null ? song : undefined,
+        { applyLocally: false },
+      ));
+      if (result.committed) return {song, created: true};
+      const taken = result.snapshot.val() as CatalogueSong | null;
+      if (taken) {
+        const effective = effectiveSong(taken, this.overrides()[taken.songId]);
+        if (matches(effective)) return {song: effective, created: false};
+      }
+    }
+    throw new Error('Several songs were added together. Try saving again.');
+  }
+
   async saveOverride(
     songId: number,
     patch: Partial<SongOverride>,
   ): Promise<void> {
     this.requireWrite();
-    const source = this.source()[songId];
+    const source = this.custom()[songId] ?? this.source()[songId];
     if (!source) throw new Error('Song no longer available.');
+    if (source.book === CUSTOM_BOOK.bookId && patch.lyrics !== undefined &&
+        (patch.lyrics.length > 50000 || !parseLyrics(patch.lyrics).some(b => b.text.trim()))) {
+      throw new Error('Keep at least one line of lyrics, up to 50,000 characters.');
+    }
     const updates: Record<string, string | null> = {};
     for (const field of ['title', 'lyrics', 'notes'] as const) {
       if (patch[field] === undefined) continue;
@@ -226,6 +297,7 @@ export class CatalogueService {
     );
   }
   async useSource(songId: number): Promise<void> {
+    if (songId < 0) throw new Error('Custom songs have no SongLib original.');
     this.requireWrite();
     await this.track(
       update(ref(this.db!, `${this.path}/overrides/${songId}`), {

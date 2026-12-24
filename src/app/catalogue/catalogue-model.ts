@@ -26,7 +26,11 @@ export interface LeaderProfile {
   id: string;
   name: string;
 }
-export const CORE_BOOKS = [1, 2];
+// SongLib assigns positive song IDs. Room-local songs use -songNo.
+export const CUSTOM_BOOK: CatalogueBook = {
+  bookId: -1, title: 'Custom Additions', subTitle: '',
+};
+export const CORE_BOOKS = [1, 2, CUSTOM_BOOK.bookId];
 export function parseLyrics(content: string): LyricBlock[] {
   let verse = 0,
     chorus = 0;

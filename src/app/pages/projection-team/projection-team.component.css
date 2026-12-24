@@ -745,3 +745,18 @@ details.output-settings[open] > summary {
     flex: 1;
   }
 }
+
+.preview-heading { flex-wrap: wrap; gap: 6px; }
+.hidden-status {
+  background: #fbebc8;
+  color: #684416;
+  padding: 4px 9px;
+  border-radius: 5px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+button.lyrics-toggle.restore-lyrics:not(:disabled) {
+  color: #fffdf3;
+  background: #305541;
+  border-color: #305541;
+}

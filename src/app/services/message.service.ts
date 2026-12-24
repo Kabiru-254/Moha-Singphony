@@ -30,6 +30,7 @@ export interface Message {
   type: MessageType;
   content: any;
   sender: RecipientRole;
+  leaderName?: string;
   recipients: RecipientRole[];
   timestamp: Date;
   acknowledged?: boolean;

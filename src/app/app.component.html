@@ -48,6 +48,7 @@
     </section>
   </dialog>
 
+  @if (realtime.access.admitted()) {
   <div
     class="connection-strip"
     role="status"
@@ -86,8 +87,13 @@
     }
     <button type="button" (click)="awake.enterStandby()">Standby</button>
   </div>
+  }
 }
 
+@if (!isProjectionOutput) {
+  <app-room-access></app-room-access>
+}
+@if (realtime.access.admitted()) {
 <router-outlet></router-outlet>
 
 @if (
@@ -96,16 +102,21 @@
   awake.standby() &&
   !inbox.active()
   ) {
-  <div
-    class="standby-screen"
-    (click)="awake.standby.set(false)"
-    >
-    <div class="standby-orb" aria-hidden="true"></div>
-    <h1>Musify</h1>
-    <p>{{ realtime.connected() && realtime.ready() && !realtime.error()
-      ? 'Connected' : 'Not ready' }} · {{ realtime.room() }}</p>
-    <button (click)="awake.standby.set(false)">Return to service</button>
-  </div>
+  @let ready = realtime.connected() && realtime.ready() && !realtime.error();
+  <button type="button" class="standby-screen" (click)="awake.standby.set(false)"
+    aria-label="Return to service">
+    <img class="standby-landscape" src="/icons/musify-dawn.svg" alt="">
+    <img class="standby-wordmark" src="/icons/musify-signature.svg" alt="Musify">
+    <span class="standby-status" [class.ready]="ready">
+      {{ ready ? 'Connected' : 'Not ready' }} · {{ realtime.room() }}
+    </span>
+    <span class="standby-return">
+      Return to service
+      <svg width="19" height="19" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 12h17m-7-7 7 7-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </span>
+  </button>
 }
 @if (inbox.active(); as alert) {
   @if (
@@ -116,17 +127,19 @@
     <div
       class="service-alert"
       [class.alternate]="inbox.pulse() % 2 === 0"
-      [class.urgent]="inbox.urgency() > 1"
+      [attr.data-urgency]="inbox.urgency()"
       role="alert"
       aria-atomic="true"
       >
       <div class="alert-card">
-        <small>FROM {{ alert.sender.split("_").join(" ") }}</small>
+        <small>FROM {{ alert.leaderName || alert.sender.split("_").join(" ") }}</small>
         <strong>{{ inbox.text(alert) }}</strong
-          >@if (inbox.urgency() > 1) {
-          <span>REPEATED {{ inbox.urgency() }}×</span>
+          >@if (inbox.repeated()) {
+          <span>{{ inbox.urgency() >= 6 ? 'URGENT' : 'AGAIN' }}</span>
         }
       </div>
     </div>
   }
+}
+
 }

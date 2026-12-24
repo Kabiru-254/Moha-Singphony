@@ -82,10 +82,12 @@ import {
           </svg>
         } @else if (!text && standby) {
           <div class="standby" [class.welcome]="options.idle === 'welcome'">
-            @if (options.idle !== 'welcome') {
-              <img src="/icons/musify-192.png" alt="" />
+            @if (options.idle === 'welcome') {
+              <span>{{ standby }}</span>
+            } @else {
+              <img class="dawn" src="/icons/musify-dawn.svg" alt="" />
+              <img class="signature" src="/icons/musify-signature.svg" alt="Musify" />
             }
-            <span>{{ standby }}</span>
           </div>
         } @else {
           @if (options.layout === 'subtitles') {
@@ -205,7 +207,10 @@ import {
       text-align: center;
       overflow-wrap: anywhere;
     }
-    .standby img { width: 9cqw; border-radius: 2cqw; }
+    .standby:not(.welcome) { background: #102d33; }
+    .standby img { display: block; position: absolute; }
+    .standby .dawn { inset: 0; width: 100%; height: 100%; }
+    .standby .signature { top: 33%; left: 36%; width: 28%; transform: translateY(-50%); }
     .standby span { max-width: 85%; color: inherit; }
     .standby.welcome { font-size: 4.8cqw; }
     .title-rule {

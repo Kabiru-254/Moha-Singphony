@@ -94,7 +94,7 @@
       </p>
     }
     <details class="output-settings">
-      <summary>Display settings</summary>
+      <summary>Display settings{{ display.misplaced() ? ' · Check output' : display.noResponse() ? ' · Check lyrics window' : '' }}</summary>
       <div class="display-fields">
         <label>Layout
           <select [ngModel]="vm.options.layout" (ngModelChange)="setLayout($event)"
@@ -116,7 +116,7 @@
         <label>When lyrics are hidden
           <select [ngModel]="vm.options.idle || 'standby'" (ngModelChange)="setIdle($event)"
             [disabled]="busy || !realtime.canSend">
-            <option value="standby">Musify logo</option>
+            <option value="standby">Musify standby</option>
             <option value="blank">Background only</option>
             <option value="welcome">Welcome message</option>
           </select>
@@ -132,43 +132,67 @@
             (click)="setIdle('welcome', welcome.value)">Save message</button>
         </div>
       }
-      <div class="display-actions">
-        @if (!display.hasWindow) {
-          <button type="button" class="primary" (click)="display.openManual()">Open lyrics window</button>
-        } @else if (!display.receipt()?.fullscreen) {
-          <button type="button" class="primary" (click)="display.fullscreenOutput()">Full screen on output</button>
-        }
-        <button type="button" (click)="fullscreenHere()">Full screen here</button>
-        @if (display.canChooseScreen && display.screens().length < 2) {
-          <button type="button" (click)="display.check()">Choose screen</button>
-        }
-        <button type="button" [disabled]="!realtime.ready()" (click)="display.copyUrl()">
-          Copy display link
-        </button>
-      </div>
-      @if (display.screens().length > 1) {
-        <div class="display-row">
-          <label>Project to
-            <select [(ngModel)]="display.selectedIndex">
-              <option [ngValue]="-1">Choose screen</option>
-              @for (screen of display.screens(); track screen; let i = $index) {
-                <option [ngValue]="i" [disabled]="display.isControllerScreen(screen)">
-                  {{ display.label(screen, i) }}
-                </option>
-              }
-            </select>
-          </label>
-          <button type="button" class="primary" (click)="display.openExternal()"
-            [disabled]="display.selectedIndex < 0">Start projection</button>
+      @if (display.canChooseScreen) {
+        <div class="display-row screen-picker">
+          @if (display.screens().length > 1) {
+            <label>Project to
+              <select [(ngModel)]="display.selectedIndex">
+                <option [ngValue]="-1">Select a screen</option>
+                @for (screen of display.screens(); track screen; let i = $index) {
+                  <option [ngValue]="i" [disabled]="display.isControllerScreen(screen)">
+                    {{ display.label(screen, i) }}
+                  </option>
+                }
+              </select>
+            </label>
+            <button type="button" class="primary" (click)="display.openExternal()"
+              [disabled]="display.selectedIndex < 0 || !realtime.ready()">
+              {{ display.hasWindow ? 'Project to screen' : 'Start projection' }}
+            </button>
+          }
+          <button type="button" [class.primary]="display.screens().length < 2" (click)="display.check()">
+            {{ display.screens().length > 1 ? 'Refresh screens' : 'Detect screens' }}
+          </button>
         </div>
       }
+      <div class="display-actions">
+        @if (display.hasWindow) {
+          @if (display.noResponse()) {
+            <button type="button" (click)="display.reopen()">Reopen lyrics</button>
+          } @else if (!display.receipt()?.fullscreen && !display.misplaced() && !display.unverified()) {
+            <button type="button" (click)="display.fullscreenOutput()">Full screen on output</button>
+          }
+          <button type="button" (click)="display.findWindow()">Find lyrics window</button>
+        } @else if (!display.canChooseScreen) {
+          <button type="button" (click)="display.openManual()">Open lyrics window</button>
+        }
+        @if (display.screens().length < 2) {
+          <button type="button" (click)="fullscreenHere()">Use this screen only</button>
+        }
+        <button type="button" [disabled]="!realtime.ready()" (click)="display.copyUrl()">Copy display link</button>
+        @if (display.canChooseScreen && !display.hasWindow && display.screens().length < 2) {
+          <button type="button" (click)="display.openManual()">Manual window</button>
+        }
+      </div>
       @if (display.copyManually()) {
         <label class="copy-fallback">Display link
           <input readonly [value]="display.publicUrl()" (focus)="$any($event.target).select()" />
         </label>
       }
-      @if (display.notice()) {
+      @if (display.noResponse()) {
+        <p class="display-notice" role="alert">The lyrics window isn’t responding. Reopen it or use the display link in a separate window.</p>
+      } @else if (display.placementFailed()) {
+        <p class="display-notice" role="alert">The browser didn’t switch screens. Check Extend mode and screen permissions, then refresh screens.</p>
+      } @else if (display.misplaced() || display.unverified()) {
+        <p class="display-notice" role="status">Confirm the selected display in the output window if prompted.</p>
+      } @else if (display.notice()) {
         <p class="display-notice" role="status">{{ display.notice() }}</p>
+      }
+      @if (display.misplaced() || display.unverified() || display.reportText() || display.noResponse()) {
+        <button type="button" (click)="display.showDiagnostics()">Screen report</button>
+        @if (display.reportText()) {
+          <textarea rows="6" readonly aria-label="Screen report" style="width:100%" [value]="display.reportText()" (focus)="$any($event.target).select()"></textarea>
+        }
       }
     </details>
       @if (projectionError) {
@@ -188,20 +212,23 @@
         </label>
         <p>
           Separate sections with a blank line and label the chorus.
-          Saving hides the lyrics. Changing lyrics restores automatic
-          verse/chorus order; configure a custom order again in the setlist.
-          Catalogue text stays unchanged.
+          Save lyrics hides the output and resets the arrangement if the words change.
+          Save as new song keeps a separate catalogue copy.
         </p>
         <button
           class="primary"
           (click)="saveLyrics()"
           [disabled]="busy || !realtime.canSend"
           >
-          Save lyrics</button
-          ><button (click)="editingLyrics = false" [disabled]="busy">Cancel</button>
+          Save lyrics</button>
+        <button type="button" (click)="saveCopy()" [disabled]="busy || !realtime.canSend || !lyricDraft.trim()">
+          Save as new song
+        </button>
+        <button (click)="editingLyrics = false" [disabled]="busy">Cancel</button>
+        @if (savedCopy) { <p role="status">{{ savedCopy }}</p> }
         </div>
       }
-      @if (vm.current.song) {
+      @if (vm.current.song && !editingLyrics) {
         <button
           class="edit-lyrics-button"
           (click)="editLyrics()"
@@ -213,8 +240,11 @@
       <div class="desk-grid">
         <section class="preview-column">
           <div class="preview-heading">
-            <strong>Preview</strong
-              ><span>{{ busy ? "Sending…" : display.status(vm.fingerprint) }}</span>
+            <strong>Preview</strong>
+            @if (vm.hidden) {
+              <b class="hidden-status" role="status">Lyrics hidden</b>
+            }
+            <span>{{ busy ? "Sending…" : display.status(vm.fingerprint) }}</span>
             </div>
             <div
               class="output-preview"
@@ -264,9 +294,9 @@
                 and accompaniment key. Start the next song when ready.
               </p>
             }
-            <button type="button" class="lyrics-toggle" (click)="blank()"
+            <button type="button" class="lyrics-toggle" [class.restore-lyrics]="vm.hidden" (click)="blank()"
               [disabled]="!realtime.canSend || !vm.current.projection" aria-keyshortcuts="B">
-              {{ vm.current.projection?.blank ? 'Show lyrics' : 'Hide lyrics' }}
+              {{ vm.hidden ? 'Show lyrics' : 'Hide lyrics' }}
             </button>
             <details class="desk-shortcuts">
               <summary>Keyboard shortcuts</summary>
@@ -316,7 +346,7 @@
                     </div>
                     @if (vm.current.projection?.id === slide.id) {
                       <b>{{
-                        vm.current.projection?.blank ? "HELD" : "LIVE"
+                        vm.hidden ? "HELD" : "LIVE"
                       }}</b>
                     }
                   </button>

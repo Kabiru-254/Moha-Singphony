@@ -1,16 +1,6 @@
 {
   "database": {
-    "rules": "database.emulator.rules.json"
-  },
-  "emulators": {
-    "database": {
-      "host": "0.0.0.0",
-      "port": 9000
-    },
-    "ui": {
-      "enabled": false
-    },
-    "singleProjectMode": true
+    "rules": "database.spark.rules.json"
   },
   "hosting": {
     "public": "dist/moha-singphony/browser",
@@ -32,11 +22,21 @@
     "headers": [
       {
         "source": "/display/**",
-        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
       },
       {
         "source": "/display.html",
-        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
       },
       {
         "source": "/config.json",

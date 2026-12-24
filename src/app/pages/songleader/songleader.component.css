@@ -1108,3 +1108,32 @@ summary::-webkit-details-marker {
     scroll-behavior: auto;
   }
 }
+
+.cues .repeat-command {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  border-radius: 12px;
+  padding: 9px;
+  color: #20452f;
+  background: #e4efdc;
+  border: 1px solid #9eb99b;
+}
+.repeat-command:disabled { color: #596755; background: #f5f6f1; border-color: #d5ddce; }
+.repeat-command .repeat-heading { display: flex; align-items: center; gap: 6px; color: inherit; }
+.repeat-command svg { flex: none; }
+.repeat-command small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  color: inherit;
+}
+@media (max-width: 700px) {
+  .cues .repeat-command { grid-column: auto; }
+}

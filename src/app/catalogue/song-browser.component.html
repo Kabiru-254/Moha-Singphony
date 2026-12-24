@@ -33,6 +33,9 @@
       </h1>
     </div>
 
+    @if (!detail && mode !== 'browse') {
+      <button type="button" class="add-custom" [disabled]="busy" (click)="addSong()">+ Add song</button>
+    }
     @if (dialog) {
       <button
         type="button"
@@ -111,11 +114,11 @@
           </label>
 
           <p>
-            Songs of Worship and Nyimbo za Injili are always included.
+            Songs of Worship, Nyimbo za Injili and Custom Additions are always included.
           </p>
 
           <div class="book-options">
-            @for (item of catalogue.books(); track item) {
+            @for (item of catalogue.availableBooks(); track item.bookId) {
               <label>
                 <input
                   type="checkbox"
@@ -161,6 +164,11 @@
             : "Import songbooks"
             }}
           </button>
+          <button type="button" class="check-lyrics"
+            [disabled]="checking || catalogue.loading() || !catalogue.ready() || !catalogue.songs().length"
+            (click)="checkCatalogue()">
+            {{ checking ? 'Checking ' + checkProgress + ' / ' + catalogue.songs().length : 'Check lyrics' }}
+          </button>
           @if (catalogue.lastSync()) {
             <small>
               Updated {{ catalogue.lastSync() | date: "mediumDate" }}
@@ -175,6 +183,28 @@
       }
     </div>
 
+    @if (mode === 'manage' && !detail) {
+      @if (report(); as scan) {
+        <section class="lyric-report" aria-label="Catalogue lyric check">
+          <button type="button" class="dismiss-check" (click)="report.set(null)">Close</button>
+          @if (scan.songs !== catalogue.songs()) {
+            <p role="status">Catalogue updated. Run Check lyrics again.</p>
+          } @else {
+            <strong role="status">{{ scan.songs.length }} songs checked · All songbooks</strong>
+            <p>{{ scan.songs.length - scan.issues.length }} ready · {{ scan.missing }} missing lyrics ·
+              {{ scan.issues.length - scan.missing }} need review</p>
+            <div class="lyric-issues">
+              @for (row of scan.issues; track row.song.songId) {
+                <button type="button" (click)="preview(row.song, true)">
+                  <strong>{{ book(row.song.book) }} · {{ row.song.songNo }} · {{ row.song.title }}</strong>
+                  <span>{{ row.check.reason }}</span>
+                </button>
+              }
+            </div>
+          }
+        </section>
+      }
+    }
     @if (catalogue.error() || error) {
       <p class="error" role="alert">
         {{ error || catalogue.error() }}
@@ -217,7 +247,7 @@
           <p
             class="empty-state"
             >
-            No songs yet. Open Manage catalogue to import the songbooks.
+            No songs yet. Add a song or import songbooks from Manage catalogue.
           </p>
         }
 
@@ -225,7 +255,7 @@
           <p
             class="empty-state"
             >
-            No matching songs. Try fewer words or adjust Filters.
+            No matching songs. Try fewer words or add a song.
           </p>
         }
 
@@ -241,6 +271,7 @@
                 <span class="song-copy">
                   <strong>{{ song.title }}</strong>
                   <small>{{ book(song.book) }} · {{ song.songNo }}</small>
+                  @if (result.issue) { <small class="lyric-issue">{{ result.issue }}</small> }
                 </span>
                 @if (
                   mode !== 'project' &&
@@ -272,7 +303,7 @@
                 type="button"
                 class="preview-button"
                 [disabled]="busy || searching()"
-                (click)="preview(song)"
+                (click)="preview(song, true)"
                 [attr.aria-label]="'Preview lyrics for ' + song.title"
                 >
                 Preview
@@ -317,6 +348,26 @@
             <small>{{ book(song.book) }} · {{ song.songNo }}</small>
             <h2>{{ song.title }}</h2>
           </div>
+          <ng-template #lyricBody>
+            <div class="lyrics">
+              @if (previewInfo; as check) {
+                @if (check.status !== 'ready') {
+                  <p class="lyric-issue">{{ check.reason }}</p>
+                } @else {
+                  <small>{{ check.full }} full slides · {{ check.subtitles }} subtitle slides</small>
+                }
+              }
+              @for (block of previewBlocks; track block.id) {
+                <section>
+                  <h3>{{ block.label }}</h3>
+                  <p>{{ block.text }}</p>
+                </section>
+              }
+            </div>
+          </ng-template>
+          @if (explicitPreview) {
+            <ng-container *ngTemplateOutlet="lyricBody"></ng-container>
+          }
           @if (pickingKey || mode === 'manage') {
             <section
               class="key-choice"
@@ -417,28 +468,19 @@
                 >
                 Save local details
               </button>
-              <button type="button" [disabled]="busy" (click)="restore()">
-                Use SongLib text
-              </button>
+              @if (song.book !== customBook.bookId) {
+                <button type="button" [disabled]="busy" (click)="restore()">
+                  Use SongLib text
+                </button>
+              }
             </details>
           }
-          <details
-            class="lyrics-disclosure"
-            [open]="mode === 'project' || mode === 'browse'"
-            >
-            <summary>View lyrics</summary>
-            <div class="lyrics">
-              @for (block of blocks(); track block) {
-                <section>
-                  <h3>{{ block.label }}</h3>
-                  <p>{{ block.text }}</p>
-                </section>
-              }
-              @if (!song.lyrics) {
-                <p>No lyrics available.</p>
-              }
-            </div>
-          </details>
+          @if (!explicitPreview) {
+            <details class="lyrics-disclosure">
+              <summary>View lyrics</summary>
+              <ng-container *ngTemplateOutlet="lyricBody"></ng-container>
+            </details>
+          }
         </aside>
       }
     </div>

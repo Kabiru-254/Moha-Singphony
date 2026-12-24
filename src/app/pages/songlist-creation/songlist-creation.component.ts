@@ -1,6 +1,5 @@
 import { CatalogueService } from '../../catalogue/catalogue.service';
 import { SongPickerService } from '../../catalogue/song-picker.service';
-import { LeaderProfileComponent } from '../../catalogue/leader-profile.component';
 import { ConfirmationService } from '../../shared/confirmation/confirmation.service';
 import { A11yModule } from '@angular/cdk/a11y';
 import {
@@ -53,7 +52,6 @@ interface SongForm {
     A11yModule,
     FormsModule,
     RouterLink,
-    LeaderProfileComponent,
     DragDropModule,
     ScrollingModule
   ],

@@ -1,3 +1,4 @@
+import { RoomAccessComponent } from './access/room-access.component';
 import { PwaService } from './services/pwa.service';
 import { ProjectionDisplayService } from './projection/projection-display.service';
 import { DialogModule } from '@angular/cdk/dialog';
@@ -18,7 +19,7 @@ import { SongService } from './services/song.service';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, DialogModule],
+  imports: [RouterOutlet, DialogModule, RoomAccessComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
 })
@@ -77,7 +78,18 @@ export class AppComponent implements OnInit, OnDestroy {
   // from a clean HDMI output window. Keep browser defaults (e.g. Tab,
   // activating Retry, or leaving a fullscreen presenter with Escape).
   private readonly pauseShortcuts = (event: KeyboardEvent): void => {
-    if (this.realtime.controlsPaused()) event.stopPropagation();
+    if (this.realtime.controlsPaused()) {
+      event.stopPropagation();
+      return;
+    }
+    if (this.awake.standby() && !this.inbox.active() && !this.isProjectionOutput &&
+        !this.display.presentingHere() && this.realtime.access.admitted()) {
+      event.stopPropagation();
+      if (['Enter', ' ', 'Escape'].includes(event.key)) {
+        event.preventDefault();
+        this.awake.standby.set(false);
+      }
+    }
   };
 
   async ngOnInit(): Promise<void> {

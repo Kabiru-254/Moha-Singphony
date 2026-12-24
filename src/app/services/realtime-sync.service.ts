@@ -1,3 +1,5 @@
+import { bandDisplay, bandCue } from '../projection/band-display';
+import { RoomAccessService } from '../access/room-access.service';
 import {
   ProjectionAction,
   ProjectionKeyChange,
@@ -10,7 +12,6 @@ import { CatalogueService } from '../catalogue/catalogue.service';
 import { computed, Injectable, NgZone, signal } from '@angular/core';
 import { initializeApp } from 'firebase/app';
 import {
-  connectDatabaseEmulator,
   Database,
   getDatabase,
   onValue,
@@ -31,6 +32,9 @@ import { Setlist, SongService } from './song.service';
 
 interface RealtimeConfig {
   firebaseDatabaseUrl: string;
+  apiKey?: string;
+  authDomain?: string;
+  appId?: string;
   projectId?: string;
   roomId?: string;
   catalogueId?: string;
@@ -138,6 +142,7 @@ export class RealtimeSyncService {
   private cueSlot = 0;
 
   constructor(
+    public access: RoomAccessService,
     private catalogue: CatalogueService,
     private messages: MessageService,
     private songs: SongService,
@@ -151,6 +156,7 @@ export class RealtimeSyncService {
       );
 
     return (
+      this.access.phase() === "member" &&
       !this.controlsPaused() &&
       this.connected() &&
       this.ready() &&
@@ -183,9 +189,7 @@ export class RealtimeSyncService {
           throw new Error('Configuration request failed.');
         }
         const data = await response.json();
-        if (!data?.realtime || typeof data.realtime !== 'object' ||
-            (new URLSearchParams(location.search).get('backend') !== 'emulator'
-              && !data.realtime.firebaseDatabaseUrl)) {
+        if (!data?.realtime || typeof data.realtime !== 'object' || !data.realtime.firebaseDatabaseUrl) {
           badConfig = true;
           throw new Error('Invalid realtime configuration.');
         }
@@ -207,71 +211,33 @@ export class RealtimeSyncService {
         this.checkingConfig.set(false);
       }
 
-      const params = new URLSearchParams(location.search);
-
-      const useEmulator = params.get('backend') === 'emulator';
-
-      const roomId = params.get('room') || config.roomId || 'local-test';
-
-      if (!/^[a-zA-Z0-9_-]{1,80}$/.test(roomId)) {
-        throw new Error(
-          'Room must contain only letters, numbers, ' +
-            'hyphens or underscores, with a maximum of 80 characters.',
-        );
+      if (!config.apiKey || !config.authDomain || !config.projectId || !config.appId) {
+        throw new Error('Complete the Firebase web settings in config.json.');
       }
-
-      if (!useEmulator && !config.firebaseDatabaseUrl) {
-        throw new Error('firebaseDatabaseUrl is missing from config.json.');
-      }
-
+      const app = initializeApp({
+        apiKey: config.apiKey, appId: config.appId, authDomain: config.authDomain,
+        databaseURL: config.firebaseDatabaseUrl, projectId: config.projectId,
+      }, 'musify-device');
+      const db = getDatabase(app);
+      if (!await this.access.open(app, db)) return;
+      this.db = db;
+      const roomId = this.access.room();
       this.room.set(roomId);
-
-      this.mode.set(useEmulator ? 'Local Firebase emulator' : 'MOHA Singphony');
-
-      // Keep the new data model separate from the old prototype data.
-      this.path = `musifyV2/rooms/${roomId}`;
-
-      const app = initializeApp(
-        {
-          databaseURL: useEmulator
-            ? 'https://demo-musify-default-rtdb.firebaseio.com'
-            : config.firebaseDatabaseUrl,
-
-          projectId: useEmulator
-            ? 'demo-musify'
-            : config.projectId || 'moha-singphony',
-        },
-        this.clientId,
-      );
-
-      this.db = getDatabase(app);
-
-      if (useEmulator) {
-        connectDatabaseEmulator(this.db, location.hostname, 9000);
-      }
-
-      // Keep a stable church catalogue when separate service rooms are introduced.
-      const catalogueId = config.catalogueId || roomId;
-      if (!/^[a-zA-Z0-9_-]{1,80}$/.test(catalogueId)) {
-        throw new Error(
-          'catalogueId must use 1–80 letters, numbers, hyphens or underscores.',
-        );
-      }
+      this.mode.set('MOHA Singphony');
+      this.path = 'musifyV2/rooms/' + roomId;
       this.listenForConnection();
+      this.catalogue.configure(this.db, roomId, () => this.canSend);
+      // Request names ahead of setlists and song data on both entry paths.
+      if (this.access.leading() || ['/', '/role-selection', '/role-selection/'].includes(location.pathname)) {
+        this.catalogue.startLeaders();
+      }
+      this.access.watchControl();
       this.listenForState();
       this.listenForMessages();
-
       this.bindLocalChanges();
-
-// Register live-service subscriptions before catalogue subscriptions.
-      this.catalogue.configure(
-        this.db,
-        catalogueId,
-        () => this.canSend,
-      );
-
       this.registerPendingSaveWarning();
     } catch (error) {
+      this.access.phase.set("error");
       // Surface setup/validation errors separately from a connection loss.
       if (!this.connectedBefore) this.interrupted.set(false);
       this.error.set(this.errorMessage(error));
@@ -523,7 +489,7 @@ export class RealtimeSyncService {
     // Important: subscribe to messagesLocal$, not messages$.
     // Received messages must never be published back to Firebase.
     this.messages.messagesLocal$.subscribe((message) => {
-      if (!this.canSend) {
+      if (!this.canSend || !this.access.admitted()) {
         this.error.set('Not connected. This cue was not delivered.');
         return;
       }
@@ -532,8 +498,11 @@ export class RealtimeSyncService {
       // Each message still has its own ID for duplicate detection.
       const slot = (Date.now() + this.cueSlot++) % 128;
 
+      const compact = bandCue(message, serverTimestamp());
+      if (compact) this.queue('bandCue', compact);
       this.queue(`cues/${slot}`, {
         ...message,
+        ...(this.access.leading() && this.access.me() ? { leaderName: this.access.me()!.name } : {}),
         originId: this.clientId,
       });
     });
@@ -577,6 +546,7 @@ export class RealtimeSyncService {
     ) {
       data['live'] = {
         ...(data['live'] as Record<string, unknown>),
+        bandDisplay: bandDisplay(data['live'] as LiveServiceSnapshot),
         publicDisplay: displayFrame(data['live'] as LiveServiceSnapshot),
         _originId: this.clientId,
       };
@@ -688,6 +658,7 @@ export class RealtimeSyncService {
           _originId: this.clientId,
           _projectionRevision: revision,
           // The TV frame commits with the slide, including transaction retries.
+          bandDisplay: bandDisplay(live, messages, serverTimestamp()),
           publicDisplay: displayFrame(live),
 
           // State and cues commit together.
@@ -724,6 +695,11 @@ export class RealtimeSyncService {
       });
 
 
+      // A projection operator can start a fresh room before a leader broadcasts.
+      // A selection from an old service must still match its playback ID.
+      const canInitialize = action.kind === 'options' ||
+        (action.kind === 'select-song' && !action.playbackId);
+
       if (canUsePerformance) {
         const result = await traceProjectionTransaction(
           revision,
@@ -735,10 +711,9 @@ export class RealtimeSyncService {
             keyChanges = [];
             changedSetlistId = '';
 
-            // A newly created room can change display settings before its first song.
             // Initialize only through the transaction, so concurrent writes are retried.
             if (live === null) {
-              if (action.kind !== 'options') return null;
+              if (!canInitialize) return null;
               const initialized = reduceProjection({}, action);
               return initialized ? withProjectionMetadata(initialized.room.live, []) : undefined;
             }
@@ -784,7 +759,7 @@ export class RealtimeSyncService {
           'room-transaction',
           ref(this.db!, this.path),
           (current) => {
-            if (current === null && action.kind !== 'options') return null;
+            if (current === null && !canInitialize) return null;
 
             const next = reduceProjection(
               current ?? {},

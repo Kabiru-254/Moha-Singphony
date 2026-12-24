@@ -3,7 +3,7 @@
   class="musician-screen"
   [class.cue-active]="!!inbox.active()"
   [class.alternate]="inbox.pulse() % 2 === 0"
-  [class.reinforced]="inbox.urgency() > 1"
+  [attr.data-urgency]="inbox.active() ? inbox.urgency() : null"
   >
   <header>
     <span>
@@ -114,10 +114,10 @@
       <div class="fit-content">
         @if (inbox.active(); as cue) {
           <small>
-            {{ cue.sender.split('_').join(' ') }}
-            @if (inbox.urgency() > 1) {
+            {{ cue.leaderName || cue.sender.split('_').join(' ') }}
+            @if (inbox.repeated()) {
               <b>
-                · {{ inbox.urgency() > 2 ? 'URGENT' : 'AGAIN' }}
+                · {{ inbox.urgency() >= 6 ? 'URGENT' : 'AGAIN' }}
               </b>
             }
           </small>

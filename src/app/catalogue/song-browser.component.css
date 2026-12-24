@@ -793,3 +793,21 @@ aside:focus {
     transition: none;
   }
 }
+
+.browser-header .add-custom {
+  flex:none; margin-left:auto; font-weight:650;
+  background:#eef4e8; color:#30533b; border-color:#c9d9c0;
+}
+@media (max-width: 500px) {
+  .browser-header { gap:8px; }
+  .browser-header .add-custom { padding-inline:9px; }
+}
+
+.song-copy .lyric-issue, .lyrics .lyric-issue { color: #8b391b; font-weight: 650; }
+.lyric-report { margin: 12px 0; padding: 15px; background: #f1f5ec; border-radius: 12px; }
+.lyric-report p { margin: 6px 0; font-size: 14px; color: #415440; }
+.dismiss-check { float: right; margin-left: 8px; }
+.lyric-issues { max-height: 38vh; overflow: auto; clear: both; }
+.lyric-issues button { display: grid; gap: 5px; width: 100%; text-align: left;
+  margin-top: 6px; padding: 10px; white-space: normal; overflow-wrap: anywhere; }
+.lyric-issues span { color: #783e1e; font-size: 13px; }

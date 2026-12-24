@@ -14,14 +14,17 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
+import { CustomSongDialog } from './custom-song-dialog';
 import { CatalogueService } from './catalogue.service';
 import {
   SongOverride,
   CatalogueSong,
   parseLyrics,
   CORE_BOOKS,
+  CUSTOM_BOOK,
 } from './catalogue-model';
 import { Song } from '../services/message.service';
+import { checkLyrics, catalogueEntry, LyricCheck } from './lyric-check';
 import { MUSICAL_KEYS } from '../services/song.service';
 import { ConfirmationService } from '../shared/confirmation/confirmation.service';
 import { LeaderProfileComponent } from './leader-profile.component';
@@ -46,6 +49,8 @@ export class SongBrowserComponent implements OnInit, OnDestroy {
     optional: true,
   });
   readonly catalogue = inject(CatalogueService);
+  readonly customBook = CUSTOM_BOOK;
+  private readonly newSong = inject(CustomSongDialog);
   private readonly confirmation = inject(ConfirmationService);
   private original = { title: '', lyrics: '', notes: '' };
   readonly keys = MUSICAL_KEYS;
@@ -76,6 +81,7 @@ export class SongBrowserComponent implements OnInit, OnDestroy {
       )
       .map((hit) => ({
         song: hit.song,
+        issue: this.lyricBadge(hit.song),
         excerpt: hit.lyricsMatch
           ? index.excerpt(hit.song.songId, this.searchQuery())
           : [],
@@ -85,6 +91,7 @@ export class SongBrowserComponent implements OnInit, OnDestroy {
     return result.song.songId;
   }
   ngOnDestroy() {
+    this.destroyed = true;
     clearTimeout(this.searchTimer);
     cancelAnimationFrame(this.focusFrame);
   }
@@ -115,7 +122,7 @@ export class SongBrowserComponent implements OnInit, OnDestroy {
   }
   book(id: number) {
     return (
-      this.catalogue.books().find((b) => b.bookId === id)?.title || `Book ${id}`
+      this.catalogue.availableBooks().find((b) => b.bookId === id)?.title || `Book ${id}`
     );
   }
   core(id: number) {
@@ -135,7 +142,54 @@ export class SongBrowserComponent implements OnInit, OnDestroy {
     if (!value.trim()) apply();
     else this.searchTimer = setTimeout(apply, 120);
   }
-  preview(song: CatalogueSong) {
+  explicitPreview = false;
+  previewInfo: LyricCheck | null = null;
+  previewBlocks: ReturnType<typeof parseLyrics> = [];
+  checking = false;
+  checkProgress = 0;
+  private destroyed = false;
+  readonly report = signal<{
+    songs: CatalogueSong[];
+    issues: { song: CatalogueSong; check: LyricCheck }[];
+    missing: number;
+  } | null>(null);
+
+  private lyricBadge(song: CatalogueSong) {
+    if (!song.lyrics?.trim()) return 'No lyrics';
+    if (song.lyrics.length > 50000) return 'Too long';
+    const blocks = parseLyrics(song.lyrics);
+    return !blocks.some(b => b.text.trim()) ? 'No lyric lines' :
+      blocks.some(b => !b.text.trim()) ? 'Check lyrics' : '';
+  }
+
+  async checkCatalogue() {
+    if (this.checking || !this.catalogue.ready()) return;
+    this.error = '';
+    if (this.detail) this.backToResults();
+    this.report.set(null);
+    this.checking = true;
+    this.checkProgress = 0;
+    const songs = this.catalogue.songs();
+    const original = this.catalogue.source();
+    const issues: { song: CatalogueSong; check: LyricCheck }[] = [];
+    try {
+      for (let i = 0; i < songs.length; i++) {
+        if (this.destroyed) return;
+        const song = songs[i];
+        const check = checkLyrics(song, original[song.songId]);
+        if (check.status !== 'ready') issues.push({ song, check });
+        this.checkProgress = i + 1;
+        // Yield between batches, even when checking books excluded by the search filters.
+        if (this.checkProgress % 40 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      this.report.set({ songs, issues, missing: issues.filter(r => r.check.status === 'missing').length });
+    } finally { this.checking = false; }
+  }
+
+  preview(song: CatalogueSong, explicit = false) {
+    this.explicitPreview = explicit || this.mode === 'project' || this.mode === 'browse';
+    this.previewBlocks = parseLyrics(song.lyrics || '');
+    this.previewInfo = checkLyrics(song, this.catalogue.source?.()[song.songId]);
     this.detail = song;
     this.pickingKey = (this.mode === 'live' || this.mode === 'setlist') && !this.catalogue.preferredKey(song.songId);
     this.title = song.title;
@@ -161,12 +215,26 @@ export class SongBrowserComponent implements OnInit, OnDestroy {
     this.focusFrame = requestAnimationFrame(() => {
       const panel = this.detailsPanel?.nativeElement;
       panel?.focus({ preventScroll: true });
-      panel?.scrollIntoView({ block: 'nearest' });
+      panel?.scrollIntoView({ block: 'start' });
     });
   }
-  blocks() {
-    return parseLyrics(this.detail?.lyrics || '');
+  async addSong() {
+    const query = this.query().trim();
+    const saved = await this.newSong.addSong({
+      title: query && !this.matches().length && !/^\d+$/.test(query) ? query.slice(0,180) : '',
+      project: this.mode === 'project',
+    });
+    if (!saved) return;
+    this.setQuery(saved.song.title);
+    this.error = '';
+    if (this.mode === 'manage' || this.mode === 'live' || this.mode === 'setlist') {
+      this.preview(saved.song);
+    }
+    this.notice = (saved.created ? 'Saved to ' : 'Already in ') +
+      CUSTOM_BOOK.title + ' · ' + saved.song.songNo;
+    if (saved.project) await this.choose(saved.song, '');
   }
+
   async select(song: CatalogueSong) {
     if (this.mode === 'project') {
       await this.choose(song, '');
@@ -199,38 +267,21 @@ export class SongBrowserComponent implements OnInit, OnDestroy {
     this.busy = true;
     this.error = '';
     try {
-      if (this.mode === 'project' && !parseLyrics(song.lyrics).some(block => block.text.trim()))
-        throw new Error('This song has no lyrics to project. Choose another song or add its lyrics first.');
+      if (this.mode === 'project') {
+        const check = checkLyrics(song, this.catalogue.source?.()[song.songId]);
+        if (check.status === 'missing' || check.status === 'blocked')
+          throw new Error(check.reason);
+      }
       if (this.mode !== 'project' && (!leaderId || !this.keys.includes(key as any)))
         throw new Error('Choose a leader and key first.');
       if (leaderId !== this.catalogue.selectedLeader())
         throw new Error(
           'The selected leader changed. Please select the song again.',
         );
-      const blocks = parseLyrics(song.lyrics);
       const selected: SongSelection = {
-        key,
-        leaderId,
-        song: {
-          id: song.songId,
-          catalogueId: song.songId,
-          bookId: song.book,
-          songNo: song.songNo,
-          bookTitle: this.book(song.book),
-          lyrics: song.lyrics,
-          title: song.title,
-          keys: key ? [key] : [],
-          tempo: 0,
-          notes: this.catalogue.overrides()[song.songId]?.notes || '',
-          structure: blocks.map((b) => b.label),
-          steps: blocks.map((b) => ({
-            id: `songlib_${song.songId}_${b.id}`,
-            label: b.label,
-            instruction: '',
-            keyAction: 'keep',
-          })),
-          kind: 'song',
-        },
+        key, leaderId,
+        song: catalogueEntry(song, this.book(song.book), key,
+          this.catalogue.overrides()[song.songId]?.notes || ''),
       };
       // Keep the selection visible until the caller confirms it was accepted.
       await this.data?.submit?.(selected);
