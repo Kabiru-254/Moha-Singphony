@@ -1,0 +1,76 @@
+/* Same escalating signal on the team overlays and the band's direction panel.
+   Keep the key, lyrics and pastor invitation colours independent. */
+.service-alert[data-urgency], .musician-screen.cue-active {
+  --cue-rgb: 15, 103, 255;
+  --cue-fill: #104bcc;
+  --cue-ink: #fff;
+  --cue-rim: #8ccaff;
+  --cue-edge: clamp(5px, .85vmin, 10px);
+  --cue-halo: clamp(20px, 5vmin, 60px);
+  border-radius: clamp(14px, 2.5vmin, 26px);
+  box-shadow: inset 0 0 0 var(--cue-edge) rgb(var(--cue-rgb)),
+              inset 0 0 var(--cue-halo) var(--cue-edge) rgba(var(--cue-rgb), .55);
+}
+/* A fresh notification always starts blue. Every accepted takeover or
+   repeat advances a step; message importance never chooses a colour. */
+.service-alert[data-urgency="2"], .musician-screen.cue-active[data-urgency="2"] {
+  --cue-rgb: 0, 83, 255;
+  --cue-fill: #0036b8;
+  --cue-rim: #65e4ff;
+  --cue-halo: clamp(30px, 7vmin, 90px);
+}
+.service-alert[data-urgency="3"], .musician-screen.cue-active[data-urgency="3"] {
+  --cue-rgb: 0, 63, 255;
+  --cue-fill: #002690;
+  --cue-rim: #ffa932;
+  --cue-edge: clamp(6px, 1vmin, 12px);
+  --cue-halo: clamp(38px, 9vmin, 120px);
+}
+.service-alert[data-urgency="4"], .musician-screen.cue-active[data-urgency="4"] {
+  --cue-rgb: 255, 167, 0;
+  --cue-fill: #ffb02e;
+  --cue-ink: #251400;
+  --cue-rim: #ffed9b;
+}
+.service-alert[data-urgency="5"], .musician-screen.cue-active[data-urgency="5"] {
+  --cue-rgb: 255, 110, 0;
+  --cue-fill: #ff8916;
+  --cue-ink: #261200;
+  --cue-rim: #ffdb80;
+  --cue-halo: clamp(32px, 8vmin, 98px);
+}
+.service-alert[data-urgency="6"], .musician-screen.cue-active[data-urgency="6"] {
+  --cue-rgb: 255, 44, 0;
+  --cue-fill: #ff701f;
+  --cue-ink: #230900;
+  --cue-rim: #d41625;
+  --cue-halo: clamp(36px, 9vmin, 110px);
+}
+.service-alert[data-urgency="7"], .musician-screen.cue-active[data-urgency="7"] {
+  --cue-rgb: 255, 31, 51;
+  --cue-fill: #c51126;
+  --cue-rim: #ffabac;
+  --cue-edge: clamp(6px, 1.2vmin, 13px);
+  --cue-halo: clamp(40px, 10vmin, 125px);
+}
+.service-alert .alert-card, .musician-screen.cue-active .instruction {
+  color: var(--cue-ink);
+  background: var(--cue-fill);
+  border: 2px solid var(--cue-rim);
+  border-radius: clamp(12px, 2vmin, 20px);
+  box-shadow: 0 0 var(--cue-halo) rgba(var(--cue-rgb), .75), 0 6px 24px #0c1e3136;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .service-alert[data-urgency], .musician-screen.cue-active {
+    animation: cue-glow-a .8s ease-out;
+  }
+  .service-alert.alternate[data-urgency], .musician-screen.cue-active.alternate {
+    animation-name: cue-glow-b;
+  }
+}
+@keyframes cue-glow-a {
+  from { box-shadow: inset 0 0 0 var(--cue-edge) rgb(var(--cue-rgb)), inset 0 0 24vmin 4vmin rgba(var(--cue-rgb), .78); }
+}
+@keyframes cue-glow-b {
+  from { box-shadow: inset 0 0 0 var(--cue-edge) rgb(var(--cue-rgb)), inset 0 0 24vmin 4vmin rgba(var(--cue-rgb), .78); }
+}

@@ -1,0 +1,94 @@
+kit.log (80)
+PASS Template has sections and exactly one minister prayer
+PASS Broadcast starts first song
+PASS Linked transpose stops at first different key
+PASS Direct key only changes current entry
+PASS Same key flashes again
+PASS Step transposes and selects instruction
+PASS Repeat step flashes but does not transpose twice
+PASS Returning to step in same song visit does not compound transpose
+PASS Remote hydration never echoes changes
+PASS Step deduplication survives reconnect
+PASS Draft edits do not leak to broadcast
+PASS Apply changes retains current song and live key
+PASS Leave retains place; free key does not overwrite saved song
+PASS Resume restores last position and live snapshot
+PASS Resume retains applied relative actions
+PASS Prayer uses following song key without advancing service item
+PASS Prayer key follows a changed Up Next override
+PASS Clearing the override restores the natural prayer accompaniment
+PASS Minister prayer turns yellow
+PASS Technical hold masks come stage until explicit continuation
+PASS Leader cannot continue unresolved hold
+PASS Resolved issue remains held
+PASS Explicit continue restores come stage
+PASS Backward song navigation does not retract invitation
+PASS Removed prayer permits direct green invitation
+PASS Custom template stores sections only
+PASS New template instance inserts minister prayer
+PASS End clears live and suspended state; keeps saved setlists
+PASS Unplanned prayer retains live key and has no pretend song
+PASS All remembered words match out of order and across lines/stanzas
+PASS Title, alias, then exact lyric phrase outrank scattered lyric words
+PASS Numeric searches remain exact across core and optional books
+PASS Core books always included; optional books toggle for every search mode
+PASS Case, accents, punctuation, apostrophes and SongLib line separators normalize
+PASS Final partial word matches while earlier words remain complete
+PASS Heading matches do not add lyric excerpts; lyric-only hits do
+PASS Excerpt preserves accents/apostrophes and returns safe plain text
+PASS Repeated queries do not mutate catalogue data or index results
+PASS Shared service reuses index through typing, key/profile changes and book filtering
+PASS Local edits, upstream corrections and newly imported songs refresh the index
+PASS Song without a saved key opens the chooser and does not close
+PASS Chosen key is included in the broadcast selection
+PASS Saved keys remain selectable without needing a new preference
+PASS Missing leader still opens song details and key controls
+PASS Projection waits for acceptance before closing; no leader/key required
+PASS Projection rejection retains the catalogue and exposes the error
+PASS A song without lyrics cannot silently close the projection catalogue
+PASS Song leader flow remembers the selected first key and broadcasts it to shared state
+PASS: platform, reserved name, five rooms, isolated owners
+PASS: code validation, public display read only, room isolation
+PASS: membership required, pairing consumed, revoked access denied
+PASS: leader claim, request, approval, heartbeat and removal
+PASS: rotate, pause, resume, reset, preserved room data
+PASS Source lyric separators and chorus become clickable blocks
+PASS Plain-text lyrics and empty content are supported
+PASS Number search includes both core books; optional books require selection
+PASS Field-level overrides preserve untouched source corrections and explicit blanks
+PASS Imported metadata and setlist key are emitted on first broadcast
+PASS Prepared entries are independent snapshots
+PASS Catalogue broadcast enters Live Direction and preserves setlist position
+PASS Clickable steps work outside setlists without compounding transposition
+PASS Resume restores original arrangement and key
+PASS Paginated import persists across clients, including numeric Firebase keys
+PASS First-key transaction preserves an existing preference across clients
+PASS Concurrent first use resolves to one shared saved preference
+PASS Refresh adds newly published songs
+PASS Refresh imports corrections while retaining only locally edited fields and keys
+PASS Explicit catalogue key edit is shared between devices
+PASS Leader preferences remain separate and other leaders’ keys are available
+PASS Failed imports preserve the last catalogue and report the failure
+PASS Restore source removes text overrides but preserves performance notes and key
+PASS Live Direction displays lyrics without running setlist commands
+PASS Prior output stays on screen until projection accepts the new leader song
+PASS Follow starts setlist directions and publishes just the display frame
+PASS Repeated slide does not transpose twice
+PASS Subtitle page changes do not repeat transposition
+PASS Hide shows chosen welcome; Show restores lyrics
+PASS Independent output, stale follow rejection and return to leader
+PASS Last slide to prayer uses following key and blanks lyrics
+PASS Stale Next cannot skip prayer; next song starts with lyrics
+
+browser.log (11)
+PASS: manager, creation, QR, invitation and restore
+PASS: approve from participant browser
+PASS: two leaders, approval and removal
+PASS: no hard reload, existing names shown
+PASS: direct leader URL, roster
+PASS: collapsed administration form and invite
+PASS: James leaves controls and chooses Mary
+PASS: catalogue import, Mary saves preferred F
+PASS: local title persists through refresh and page reload
+PASS: saved key broadcasts to musicians
+PASS: switching retains live song/key, per-leader keys stay separate after live change

@@ -1,0 +1,506 @@
+@if (a.phase() !== 'member' || !a.admitted()) {
+  <main class="entry" [class.wide]="a.phase() === 'admin' && !!a.adminUid()">
+    <section class="card">
+      <div class="brand"><i>M</i> Musify</div>
+      @switch (a.phase()) {
+        @case ('loading') {
+          <p role="status">Opening Musify…</p>
+        }
+        @case ('error') {
+          <h1>Couldn’t open Musify</h1>
+          <p>{{ live.error() }}</p>
+          <button (click)="retry()">Try again</button>
+        }
+        @case ('join') {
+          @if (a.pairing(); as pair) {
+            <h1>Pair this device</h1>
+            <p>
+              On a device already in <b>{{ pair.room }}</b>, open the roles page
+              and choose <b>Connect device</b>.
+            </p>
+            @if (a.seconds()) {
+              <div class="digits">
+                {{ pair.code.slice(0, 3) }} {{ pair.code.slice(3) }}
+              </div>
+              <p>Waiting for approval · {{ a.seconds() }}s</p>
+            } @else {
+              <p>Code expired. Request a new one to continue.</p>
+            }
+            <button (click)="a.cancelPair()">
+              {{ a.seconds() ? 'Cancel' : 'Back' }}
+            </button>
+          } @else {
+            <h1>Join a room</h1>
+            @if (a.remembered().length) {
+              <p>Recent rooms</p>
+              <div class="row">
+                @for (recent of a.remembered(); track recent) {
+                  <a class="chip" [href]="a.link(recent)">{{ recent }}</a>
+                }
+              </div>
+            }
+            <form (ngSubmit)="enter()">
+              <label
+                >Room<input
+                  name="room"
+                  [(ngModel)]="room"
+                  placeholder="moha-kikuyu"
+                  maxlength="80"
+                  required
+                  autocapitalize="none"
+                  autocomplete="off"
+              /></label>
+              <label
+                >Access code<input
+                  name="code"
+                  class="code"
+                  [(ngModel)]="pin"
+                  placeholder="XXXX-XXXX-XXXX"
+                  maxlength="24"
+                  autocapitalize="characters"
+                  autocomplete="off"
+                  spellcheck="false"
+              /></label>
+              <details>
+                <summary>Device name · {{ a.label }}</summary>
+                <input
+                  name="device"
+                  [(ngModel)]="a.deviceName"
+                  maxlength="48"
+                  aria-label="Device name"
+                />
+              </details>
+              <button
+                class="primary"
+                [disabled]="!validRoom || !validPin || a.working()"
+              >
+                {{ a.working() ? 'Connecting…' : 'Join room →' }}
+              </button>
+              <button
+                type="button"
+                [disabled]="a.working()"
+                (click)="a.startPair(room.trim())"
+              >
+                Pair this device
+              </button>
+              <small
+                >No code? Enter the room and ask someone already inside to pair
+                you.</small
+              >
+            </form>
+            <a [href]="a.link('', true)">Create or manage rooms</a>
+          }
+        }
+        @case ('admin') {
+          <h1>{{ a.platform() ? 'All rooms' : 'My rooms' }}</h1>
+          @if (!a.adminUid()) {
+            <p>Sign in to create a room or manage its devices.</p>
+            <button
+              class="primary"
+              [disabled]="a.working()"
+              (click)="a.login()"
+            >
+              Continue with Google
+            </button>
+          } @else {
+            <details class="account">
+              <summary>{{a.email()}}</summary>
+              <small>Firebase user ID</small>
+              <code>{{a.adminUid()}}</code>
+              <button (click)="editing = false; a.logout()" [disabled]="a.working()">Sign out</button>
+            </details>
+            @if (!a.roomsReady()) {
+              @if (a.working()) {
+                <p role="status">Opening rooms…</p>
+              } @else {
+                <button type="button" (click)="a.reloadRooms()">
+                  Retry rooms
+                </button>
+              }
+            } @else {
+              <div class="row">
+                @if(a.rooms().length && (!editing || action !== 'create')){
+                  <button (click)="choose('create')">+ New room</button>
+                }
+                @if (a.platform()) {
+                  <button (click)="choose('adopt')">
+                    Register existing room
+                  </button>
+                }
+              </div>
+              @if (editing || !a.rooms().length) {
+              <form id="manage-form"  (ngSubmit)="save()">
+                <h2>{{ labels[action] }}</h2>
+                <label
+                  >Room<input
+                    name="room"
+                    [(ngModel)]="room"
+                    [readonly]="!['create', 'adopt'].includes(action)"
+                    maxlength="80"
+                    placeholder="e.g. moha-kikuyu"
+                    autocapitalize="none"
+                    required
+                /></label>
+                @switch (action) {
+                  @case ('transfer') {
+                    <label
+                      >New owner's Firebase Google UID<input
+                        name="target"
+                        [(ngModel)]="target"
+                        required /></label
+                    ><small
+                      >All devices must rejoin with a new code. Verify the UID
+                      before transferring.</small
+                    >
+                  }
+                  @case ('rotate') {
+                    <small
+                      >Old invitations stop working. Connected devices stay
+                      authorised.</small
+                    >
+                  }
+                  @case ('reset') {
+                    <small
+                      >Disconnect all participants and replace the access code.
+                      Songs and setlists stay in this room.</small
+                    >
+                  }
+                  @case ('block') {
+                    <small
+                      >Only a platform administrator can lift this
+                      suspension.</small
+                    >
+                  }
+                  @case ('pause') {
+                    <small>Stop access until the room is resumed.</small>
+                  }
+                  @case ('adopt') {
+                    <small
+                      >Use the exact room name to keep existing songs, profiles
+                      and setlists.</small
+                    >
+                  }
+                }
+                <div class="row">
+                  <button
+                    class="primary"
+                    [disabled]="
+                      !validRoom ||
+                      a.working() ||
+                      (action === 'transfer' && !target.trim())
+                    "
+                  >
+                    {{ labels[action] }}
+                  </button>
+                  @if (action !== 'create' || a.rooms().length) {
+                    <button type="button" (click)="editing = false; action='create'; room=''; a.error.set('')">
+                      Cancel
+                    </button>
+                  }
+                </div>
+              </form>
+              }
+              @for (item of a.rooms(); track item.room) {
+                <article>
+                  <strong
+                    >{{ item.room }}
+                    {{
+                      item.blocked
+                        ? '· Suspended'
+                        : item.paused
+                          ? '· Paused'
+                          : ''
+                    }}</strong
+                  >
+                  @if (a.platform()) {
+                    <small>{{ item.ownerEmail || item.owner }}</small>
+                  }
+                  @if (!item.blocked || a.platform()) {
+                    <div class="row">
+                      @if (!item.paused) {
+                        <a [href]="linkFor(item)">Join</a>
+                        <button class="primary" (click)="share(item)">
+                          Invite
+                        </button>
+                      }
+                      <button
+                        (click)="
+                          a.viewing() === item.room
+                            ? a.closeDevices()
+                            : a.viewDevices(item)
+                        "
+                      >
+                        Devices
+                      </button>
+                      <details>
+                        <summary>Settings</summary>
+                        <div class="row">
+                          <button (click)="choose('rotate', item.room)">
+                            Change access code
+                          </button>
+                          <button (click)="choose('reset', item.room)">
+                            Reset all access
+                          </button>
+                          <button
+                            (click)="
+                              choose(
+                                item.paused ? 'resume' : 'pause',
+                                item.room
+                              )
+                            "
+                          >
+                            {{ item.paused ? 'Resume' : 'Pause' }}
+                          </button>
+                          @if (a.platform()) {
+                            @if (!item.blocked) {
+                              <button (click)="choose('block', item.room)">
+                                Suspend
+                              </button>
+                            }
+                            <button (click)="choose('transfer', item.room)">
+                              Transfer
+                            </button>
+                          }
+                        </div>
+                      </details>
+                    </div>
+                    @if (a.viewing() === item.room) {
+                      @for (d of a.devices(); track d.uid) {
+                        <div class="device">
+                          <div>
+                            <b>{{ d.label }}</b
+                            ><small
+                              >{{ via(d) }} · {{ d.at | date: 'medium' }}</small
+                            >
+                          </div>
+                          @if (deleting?.uid === d.uid) {
+                            <button
+                              (click)="
+                                a.revokeDevice(d.uid); deleting = undefined
+                              "
+                            >
+                              Confirm removal
+                            </button>
+                            <button (click)="deleting = undefined">
+                              Cancel
+                            </button>
+                          } @else {
+                            <button (click)="deleting = d">Remove</button>
+                          }
+                        </div>
+                      } @empty {
+                        <small>No authorised devices.</small>
+                      }
+                    }
+                  }
+                </article>
+              }
+            }
+          }
+          <a [href]="a.link('', false, true)">← Join a room</a>
+        }
+        @case ('member') {
+          <small>{{ a.room() }}</small>
+          @if (a.waiting()) {
+            <h1>Request sent</h1>
+            <p>The active leader can now approve {{ a.waiting()?.name }}.</p>
+            <button (click)="a.command('leave')">Cancel request</button>
+          } @else {
+            <h1>Who’s leading?</h1>
+            @if (a.members().length) {
+              <p>
+                {{ a.members()[0].name }} is already leading. Ask to share the
+                controls.
+              </p>
+            }
+            <form (ngSubmit)="lead()">
+              @if (catalogue.leadersReady()) {
+                @if ((catalogue.leaders() | keyvalue).length) {
+                <label
+                  >Song leader<select
+                    name="person"
+                    [(ngModel)]="profile"
+                    (ngModelChange)="name = ''"
+                  >
+                    <option value="">Choose a name</option>
+                    @for (p of catalogue.leaders() | keyvalue; track p.key) {
+                      <option [value]="p.key">{{ p.value.name }}</option>
+                    }
+                  </select></label
+                >
+                }
+                <label
+                  >{{(catalogue.leaders() | keyvalue).length ? 'Or add a leader' : 'Your name'}}<input
+                    name="new"
+                    [(ngModel)]="name"
+                    (ngModelChange)="profile = ''"
+                    maxlength="80"
+                    placeholder="Name"
+                /></label>
+                <button
+                  class="primary"
+                  [disabled]="
+                    !live.canSend || !a.controlReady() || savingLeader || a.working() || (!name.trim() && !profile)
+                  "
+                >
+                  {{
+                    savingLeader ? 'Connecting…' : !a.controlReady() ? 'Checking controls…' : !live.canSend ? 'Connecting to service…' : a.members().length
+                      ? 'Request shared control'
+                      : 'Start leading →'
+                  }}
+                </button>
+              } @else {
+                @if (catalogue.leaderLoadError()) {
+                  <p role="alert">{{ catalogue.leaderLoadError() }}</p>
+                  <button type="button" (click)="catalogue.startLeaders()">Retry</button>
+                } @else {
+                  <p role="status">Loading leaders…</p>
+                }
+              }
+            </form>
+          }
+          <a [href]="a.link(a.room())">← Choose another role</a>
+        }
+      }
+      @if (a.error()) {
+        <p role="alert">{{ a.error() }}</p>
+      }
+      @if (a.notice()) {
+        <p role="status">{{ a.notice() }}</p>
+      }
+    </section>
+  </main>
+} @else if (home || a.leading()) {
+  <div class="bar">
+    @if (home) {
+      <strong>{{ a.room() }}</strong>
+      <button (click)="closePair(); pairPanel = true">Connect device</button>
+      <button (click)="menu = !menu" [attr.aria-expanded]="menu">
+        Room options
+      </button>
+    } @else {
+      <strong>Leading · {{ a.me()?.name }}</strong>
+      <button (click)="menu = !menu" [attr.aria-expanded]="menu">
+        Controls · {{ a.members().length }}
+      </button>
+    }
+  </div>
+  @if (menu) {
+    <div class="bar">
+      @if (home) {
+        <a [href]="a.link('', false, true)">Switch room</a>
+        <a [href]="a.link('', true)">Manage rooms</a>
+        <button (click)="a.forget()">Forget this device</button>
+      } @else {
+        @for (person of a.members(); track person.uid) {
+          @if (person.uid !== a.uid()) {
+            <span>{{ person.name }}</span>
+            @if (a.primary()) {
+              <button (click)="a.command('rescind', person.uid)">
+                Remove control
+              </button>
+            }
+          }
+        }
+        <button (click)="a.command('leave'); menu = false">
+          Leave controls
+        </button>
+      }
+    </div>
+  }
+  @if (a.error()) {
+    <p class="bar" role="alert">{{ a.error() }}</p>
+  }
+  @if (home && a.notice()) {
+    <p class="bar" role="status">{{ a.notice() }}</p>
+  }
+  @if (a.leading() && a.primary() && a.requests().length) {
+    <aside role="alert">
+      <strong>{{ a.requests()[0].name }} wants to lead with you.</strong>
+      <div class="row">
+        <button
+          [disabled]="a.working()"
+          (click)="a.command('deny', a.requests()[0].uid)"
+        >
+          Decline
+        </button>
+        <button
+          class="primary"
+          [disabled]="a.working()"
+          (click)="a.command('allow', a.requests()[0].uid)"
+        >
+          Allow
+        </button>
+      </div>
+    </aside>
+  }
+}
+@if (pairPanel && home && a.admitted()) {
+  <div class="shade" (click)="closePair()">
+    <section
+      class="card"
+      role="dialog"
+      aria-label="Connect device"
+      (click)="$event.stopPropagation()"
+    >
+      <h2>Connect device</h2>
+      @if (a.matching(); as m) {
+        <p>
+          Give <b>{{ m.request.label }}</b> access to <b>{{ a.room() }}</b>?
+          Check that both screens show the same number.
+        </p>
+        <div class="digits">{{ m.code.slice(0, 3) }} {{ m.code.slice(3) }}</div>
+        <div class="row">
+          <button class="primary" [disabled]="a.working()" (click)="approve()">
+            Approve device
+          </button>
+          <button (click)="closePair()">Cancel</button>
+        </div>
+      } @else {
+        <form (ngSubmit)="a.checkPair(pairInput)">
+          <label
+            >Code on the other device<input
+              name="pairCode"
+              [(ngModel)]="pairInput"
+              maxlength="7"
+              inputmode="numeric"
+              placeholder="000 000"
+              autocomplete="off"
+              required
+          /></label>
+          <div class="row">
+            <button class="primary" [disabled]="a.working()">Check code</button
+            ><button type="button" (click)="closePair()">Cancel</button>
+          </div>
+        </form>
+      }
+      @if (a.error()) {
+        <p role="alert">{{ a.error() }}</p>
+      }
+    </section>
+  </div>
+}
+@if (invite && a.adminUid()) {
+  <div class="shade" (click)="invite = ''">
+    <section
+      class="card"
+      role="dialog"
+      aria-label="Invite team"
+      (click)="$event.stopPropagation()"
+    >
+      <h2>Invite your team</h2>
+      @if (qr) {
+        <img [src]="qr" alt="Room QR code" />
+      }
+      <p>Room · {{sharedRoom}}</p>
+      <div class="digits compact">{{ sharedCode }}</div>
+      <input #link class="copy-source" tabindex="-1" [value]="invite" aria-label="Room link" readonly />
+      <div class="row">
+        <button class="primary" (click)="copy(link)">
+          {{ copied ? 'Copied' : 'Copy link' }}
+        </button>
+        <button (click)="invite = ''">Close</button>
+      </div>
+    </section>
+  </div>
+}

@@ -1,0 +1,9 @@
+{
+  "realtime": {
+    "enabled": true,
+    "provider": "firebase",
+    "firebaseDatabaseUrl": "https://moha-singphony-default-rtdb.europe-west1.firebasedatabase.app",
+    "projectId": "moha-singphony",
+    "roomId": "local-test"
+  }
+}

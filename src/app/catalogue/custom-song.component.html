@@ -1,0 +1,36 @@
+<form (ngSubmit)="save()" [attr.aria-busy]="saving">
+  <header>
+    <small>{{ book }}</small>
+    <h2>{{ draft.lyrics !== undefined ? 'Save as new song' : 'Add song' }}</h2>
+  </header>
+  <div class="fields">
+    <label>Song title
+      <input name="title" required maxlength="180" autocomplete="off"
+             [(ngModel)]="title" [readOnly]="saving" placeholder="Enter a title">
+    </label>
+    <label>Lyrics
+      <textarea name="lyrics" required maxlength="50000" rows="9"
+                [(ngModel)]="lyrics" [readOnly]="saving" aria-describedby="lyrics-help"
+                placeholder="Verse 1&#10;First verse…&#10;&#10;Chorus&#10;Chorus…"></textarea>
+    </label>
+    <p id="lyrics-help">Leave a blank line between sections. Put “Chorus” on its own line before the refrain.</p>
+    @if (error || catalogue.error()) {
+      <p class="error" role="alert">{{ error || catalogue.error() }}</p>
+    } @else if (!catalogue.ready()) {
+      <p role="status">Opening catalogue…</p>
+    }
+  </div>
+  <footer>
+    <button type="button" class="cancel" [disabled]="saving" (click)="dialog.close()">Cancel</button>
+    <button type="submit" [class.primary]="!draft.project"
+            [disabled]="saving || !catalogue.ready() || !title.trim() || !lyrics.trim()">
+      {{ saving ? 'Saving…' : draft.project ? 'Save only' : 'Save song' }}
+    </button>
+    @if (draft.project) {
+      <button type="button" class="primary" (click)="save(true)"
+              [disabled]="saving || !catalogue.ready() || !title.trim() || !lyrics.trim()">
+        Save &amp; project
+      </button>
+    }
+  </footer>
+</form>

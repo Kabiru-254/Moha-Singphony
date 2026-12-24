@@ -1,0 +1,74 @@
+{
+  "rules": {
+    "musifyV2": {
+      "rooms": {
+        "$room": {
+          ".read": "auth != null && root.child('musifyAccess/grants').child(auth.uid).child($room).isString() && root.child('musifyAccess/registry').child($room).child('paused').val() === false && root.child('musifyAccess/registry').child($room).child('epoch').val() === root.child('musifyAccess/grants').child(auth.uid).child($room).val()",
+          ".write": "auth != null && root.child('musifyAccess/grants').child(auth.uid).child($room).isString() && root.child('musifyAccess/registry').child($room).child('paused').val() === false && root.child('musifyAccess/registry').child($room).child('epoch').val() === root.child('musifyAccess/grants').child(auth.uid).child($room).val()",
+          "live": {
+            "publicDisplay": {
+              ".read": true,
+              ".validate": "newData.hasChildren(['mode','background','layout'])",
+              "mode": {
+                ".validate": "newData.isString() && newData.val().length <= 50000"
+              },
+              "background": {
+                ".validate": "newData.isString() && newData.val().length <= 50000"
+              },
+              "layout": {
+                ".validate": "newData.isString() && newData.val().length <= 50000"
+              },
+              "title": {
+                ".validate": "newData.isString() && newData.val().length <= 50000"
+              },
+              "reference": {
+                ".validate": "newData.isString() && newData.val().length <= 50000"
+              },
+              "indicator": {
+                ".validate": "newData.isString() && newData.val().length <= 50000"
+              },
+              "text": {
+                ".validate": "newData.isString() && newData.val().length <= 50000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      },
+      "catalogues": {
+        "$room": {
+          ".read": "auth != null && root.child('musifyAccess/grants').child(auth.uid).child($room).isString() && root.child('musifyAccess/registry').child($room).child('paused').val() === false && root.child('musifyAccess/registry').child($room).child('epoch').val() === root.child('musifyAccess/grants').child(auth.uid).child($room).val()",
+          ".write": "auth != null && root.child('musifyAccess/grants').child(auth.uid).child($room).isString() && root.child('musifyAccess/registry').child($room).child('paused').val() === false && root.child('musifyAccess/registry').child($room).child('epoch').val() === root.child('musifyAccess/grants').child(auth.uid).child($room).val()"
+        }
+      }
+    },
+    "musifyAccess": {
+      "registry": {
+        ".indexOn": [
+          "owner"
+        ],
+        "$room": {
+          "epoch": {
+            ".read": "auth != null && root.child('musifyAccess/grants').child(auth.uid).child($room).exists()"
+          }
+        }
+      },
+      "grants": {
+        "$uid": {
+          "$room": {
+            ".read": "auth != null && auth.uid === $uid"
+          }
+        }
+      },
+      "control": {
+        "$room": {
+          "$epoch": {
+            ".read": "auth != null && root.child('musifyAccess/grants').child(auth.uid).child($room).isString() && root.child('musifyAccess/registry').child($room).child('paused').val() === false && root.child('musifyAccess/registry').child($room).child('epoch').val() === root.child('musifyAccess/grants').child(auth.uid).child($room).val() && $epoch === root.child('musifyAccess/grants').child(auth.uid).child($room).val()"
+          }
+        }
+      }
+    }
+  }
+}

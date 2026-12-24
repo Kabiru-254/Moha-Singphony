@@ -1,0 +1,28 @@
+{
+  ".read": true,
+  ".validate": "newData.hasChildren(['mode','background','layout'])",
+  "mode": {
+    ".validate": "newData.isString() && newData.val().length <= 50000"
+  },
+  "background": {
+    ".validate": "newData.isString() && newData.val().length <= 50000"
+  },
+  "layout": {
+    ".validate": "newData.isString() && newData.val().length <= 50000"
+  },
+  "title": {
+    ".validate": "newData.isString() && newData.val().length <= 50000"
+  },
+  "reference": {
+    ".validate": "newData.isString() && newData.val().length <= 50000"
+  },
+  "indicator": {
+    ".validate": "newData.isString() && newData.val().length <= 50000"
+  },
+  "text": {
+    ".validate": "newData.isString() && newData.val().length <= 50000"
+  },
+  "$other": {
+    ".validate": false
+  }
+}

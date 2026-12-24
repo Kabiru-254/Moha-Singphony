@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 242" width="480" height="242">
+<title>Musify</title>
+<g transform="translate(0 -10)" fill="#ffdda1">
+<path d="M61 53L180 52V54ZM419 53L300 52V54ZM186 53l5 -4 5 4-5 4zM284 53l5-4 5 4-5 4z"/>
+<path d="M224 25L267 15V65C267 79 245 83 243 72C241 64 253 58 263 60V30L228 38V75C228 88 206 93 204 82C202 74 214 68 224 70Z"/>
+</g>
+<text x="237" y="202" font-family="Georgia, 'Times New Roman', serif" font-weight="400" font-size="150" letter-spacing="-5" text-anchor="middle" fill="#fff8e7">Musify</text>
+</svg>
