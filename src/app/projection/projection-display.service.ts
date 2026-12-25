@@ -40,7 +40,7 @@ export function outputFingerprint(
   options: ProjectionOptions,
 ): string {
   const value = JSON.stringify([
-    state.scripture, state.scriptureHidden,
+    state.scripture, state.scriptureHidden, state.deckSlide?.id,
     state.playbackId || '',
     outputText(state),
     state.projection?.id || '',

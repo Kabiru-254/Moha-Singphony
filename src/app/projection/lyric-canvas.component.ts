@@ -1,3 +1,5 @@
+import {DeckOutput,validSlideImage} from './deck-output';
+import {inject} from '@angular/core';
 import { idleMessage, songReference } from './public-display';
 import {
   Component,
@@ -80,6 +82,8 @@ import {
               Confirm this input with the technical team.
             </text>
           </svg>
+        } @else if (state?.deckSlide && !state?.scriptureHidden) {
+          <img class="deck" alt="" [src]="slideImage" />
         } @else if (state?.scripture && !state?.scriptureHidden) {
           <div #scripture style="position:absolute;inset:0"></div>
         } @else if (!text && standby) {
@@ -165,6 +169,7 @@ import {
       overflow: hidden;
     }
 
+    .deck {width:100%;height:100%;display:block;object-fit:contain;background:#000}
     .canvas {
       position: relative;
       width: min(100cqw, 177.77778cqh);
@@ -359,7 +364,14 @@ export class LyricCanvasComponent implements OnChanges {
       (window as any).musifyScripture(this.page,this.state.scripture,this.options.layout,this.options.background);
     }
   }
+  private readonly decks=inject(DeckOutput);
+  get slideImage(){
+    const slide=this.state?.deckSlide, local=this.decks.picture();
+    if(local && local.id===slide?.id)return local.image;
+    return slide && validSlideImage(slide.image)?slide.image:'';
+  }
   ngOnChanges(): void {
+    this.decks.show(this.state?.scriptureHidden?undefined:this.state?.deckSlide);
     this.renderBible();
     this.progress = projectionProgress(
       this.state?.song ?? null,

@@ -1,3 +1,5 @@
+import {DeckOutput,type DeckSlide} from './deck-output';
+import {inject} from '@angular/core';
 import type { Reading } from './message-reading';
 import { loadBible, type Scripture } from './bible';
 import { ProjectionViewService } from './projection-view.service';
@@ -106,7 +108,20 @@ export function projectionShortcut(
 export class ProjectionControlService {
   readonly actor = crypto.randomUUID();
   get owns(){return this.view.live.desk?.owner === this.actor;}
-  get onSong(){return this.owns && !this.view.live.desk?.bible;}
+  get onSong(){return this.owns && !this.view.live.desk?.bible && !this.view.live.desk?.deck;}
+  private readonly deckOutput=inject(DeckOutput);
+  private heldDeck?:{slide:DeckSlide;full:string};
+  projectDeck(slide:DeckSlide,full:string,take:boolean){
+    const live=this.view.live;
+    if(!take && (!this.owns || !live.desk?.deck))return;
+    this.heldDeck={slide,full};
+    if(lyricsHidden(live)){
+      if(!take)return;
+      return this.send({kind:'deck',slide:{...slide,image:''},playbackId:'',take});
+    }
+    this.deckOutput.hold(slide.id,full);
+    return this.send({kind:'deck',slide,playbackId:'',take});
+  }
   get canConfigure(){return this.owns || !this.view.live.desk;}
   // Freeze both variants on the desk. Changing a private search/selection must
   // never change what is shown by unhide or a layout switch.
@@ -241,7 +256,7 @@ export class ProjectionControlService {
     }
     action = {...action, actor:this.actor, take, token:take ? crypto.randomUUID() : this.view.live.desk?.token};
     const navigationAction =
-      action.kind === 'scripture' ||
+      action.kind === 'deck' || action.kind === 'scripture' ||
       action.kind === 'slide' ||
       action.kind === 'blank' ||
       action.kind === 'advance';
@@ -251,7 +266,7 @@ export class ProjectionControlService {
     }
     const id = this.view.stage(action);
     if (!id) {
-      this.error.set(action.kind==='scripture' ? 'Check that the service is active, then select Project again.' :
+      this.error.set(action.kind==='deck' ? 'Check that the service is active, then project the slide again.' : action.kind==='scripture' ? 'Check that the service is active, then select Project again.' :
         'The song changed. Select a page from the current song.');
       return false;
     }
@@ -260,7 +275,7 @@ export class ProjectionControlService {
     const result = new Promise<boolean>((resolve) => {
       // Scripture cursors are absolute. Only the last unsent move matters.
       const last = this.queue.at(-1);
-      if (action.kind==='scripture' && !action.take && last?.action.kind==='scripture' &&
+      if ((action.kind==='scripture'||action.kind==='deck') && !action.take && last?.action.kind===action.kind &&
           !last.action.take && last.action.token===action.token) this.queue.pop()?.resolve(true);
       this.queue.push({
         action,
@@ -352,6 +367,14 @@ export class ProjectionControlService {
     }
   }
   blank() {
+    if(this.view.live.desk?.deck){
+      const blank=!lyricsHidden(this.view.live);
+      const held=this.heldDeck;
+      if(!blank && !held){this.error.set('Select a slide and press Project first.');return;}
+      if(!blank && held)this.deckOutput.hold(held.slide.id,held.full);
+      void this.send({kind:'blank',blank,slide:blank?undefined:held?.slide,playbackId:''});
+      return;
+    }
     if(this.view.live.desk?.bible) {
       const live=this.view.live;
       const blank=!lyricsHidden(live);

@@ -23,7 +23,7 @@ export interface Scripture {
   message?: {id:string; reference:string};
   lines: {id: string; verse: number; text: string}[];
 }
-export interface Desk { owner: string; token: string; bible?: Scripture; }
+export interface Desk { owner: string; token: string; bible?: Scripture; deck?: import('./deck-output').DeckSlide; }
 export interface Verse { i: number; book: string; ch: number; v: number; raw: string; text: string; words: string; }
 const aliases = ('gen ex/exo lev num deut/dt josh/jos judg/jdg ru/rth 1sam/1sa 2sam/2sa 1ki/1kgs 2ki/2kgs 1chr/1ch 2chr/2ch ezr neh est/esth jb ps/psa/psalm prov/pr eccl/ecc sos/song/cant isa jer lam ezek/ezk dan/dn hos jl am ob jon mic nah hab zeph/zep hag zech/zec mal mt/matt mk/mrk lk/luk jn/joh ac rom/ro 1cor/1co 2cor/2co gal eph phil/php col 1th/1thess 2th/2thess 1tim/1ti 2tim/2ti tit phm/philem heb jas/jam 1pet/1pe 2pet/2pe 1jn/1joh 2jn/2joh 3jn/3joh jud rev/re').split(' ');
 const normalize = (text: string) => text.toLowerCase().replace(/['’]/g,'').replace(/[^a-z0-9]+/g,' ').trim();

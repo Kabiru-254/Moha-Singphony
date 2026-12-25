@@ -34,6 +34,10 @@ export interface ProjectionSelection {
 
 export function audienceState(live: LiveServiceSnapshot): CurrentSongState {
   const state = projectionState(live);
+  if(live.desk?.deck && !live.ended){
+    return {...state,song:null,projection:null,isPrayer:false,deckSlide:live.desk.deck,
+      scripture:undefined,scriptureHidden:lyricsHidden(live)};
+  }
   if (!live.desk?.bible || live.ended) return state;
   return {...state, song: null, projection: null, isPrayer: false,
     scripture: live.desk.bible, scriptureHidden: lyricsHidden(live)};

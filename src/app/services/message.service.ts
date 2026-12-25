@@ -81,6 +81,7 @@ export interface SongArrangementEntry {
 export interface CurrentSongState {
   scripture?: import('../projection/bible').Scripture;
   scriptureHidden?: boolean;
+  deckSlide?: import('../projection/deck-output').DeckSlide;
   playbackId?: string | null;
   projection?: ProjectionFrame | null;
   song: Song | null;

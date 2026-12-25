@@ -9,6 +9,7 @@
       <button [attr.aria-pressed]="tab==='song'" (click)="tab='song'">Songs</button>
       <button [attr.aria-pressed]="tab==='bible'" (click)="tab='bible'">Bible</button>
       <button [attr.aria-pressed]="tab==='message'" (click)="messageOpened=true;tab='message'">The Message</button>
+      <button [attr.aria-pressed]="tab==='slides'" (click)="slidesOpened=true;tab='slides'">Slides</button>
       @if(view.live.desk && !control.owns){<small>Another operator is live. Project to take control.</small>}
     </nav>
     @if(tab==='song'){
@@ -91,7 +92,7 @@
         [options]="vm.options"
       ></app-lyric-canvas>
     </div>
-    @if (tab==='song' && vm.independent && !vm.audience.scripture) {
+    @if (tab==='song' && vm.independent && !vm.audience.deckSlide && !vm.audience.scripture) {
       <p class="setup-note">
         Independent projection. The musicians’ song and key are unchanged.
       </p>
@@ -252,7 +253,7 @@
       <div class="desk-grid">
         <section class="preview-column">
           <div class="preview-heading">
-            <strong>{{vm.audience.scripture?.title || vm.audience.song?.title || 'Output'}}</strong>
+            <strong>{{vm.audience.deckSlide ? 'Slide ' + vm.audience.deckSlide.number : vm.audience.scripture?.title || vm.audience.song?.title || 'Output'}}</strong>
             @if (vm.hidden) {
               <b class="hidden-status" role="status">Hidden</b>
             }
@@ -316,7 +317,7 @@
             }
             @if(control.owns){
             <button type="button" class="lyrics-toggle"  [class.restore-lyrics]="vm.hidden" (click)="blank()"
-              [disabled]="!realtime.canSend || (!vm.audience.scripture && !vm.current.projection)" aria-keyshortcuts="B">
+              [disabled]="!realtime.canSend || (!vm.audience.deckSlide && !vm.audience.scripture && !vm.current.projection)" aria-keyshortcuts="B">
               {{ vm.hidden ? 'Show' : 'Hide' }}
             </button>
             }
@@ -327,6 +328,9 @@
             </details>
             }
           </section>
+          @if(slidesOpened){
+            <app-slides-panel [hidden]="tab!=='slides'"></app-slides-panel>
+          }
           @if(messageOpened){
             <app-message-panel [hidden]="tab!=='message'"></app-message-panel>
           }
@@ -346,7 +350,7 @@
             @for (slide of vm.slides; track slide; let i = $index) {
               <button
                 class="slide-card"
-                [class.on-air]="!vm.audience.scripture && vm.current.projection?.id === slide.id"
+                [class.on-air]="!vm.audience.deckSlide && !vm.audience.scripture && vm.current.projection?.id === slide.id"
         [disabled]="
           !realtime.canSend ||
           vm.current.isPrayer ||
@@ -376,7 +380,7 @@
                     </div>
                     @if (vm.current.projection?.id === slide.id) {
                       <b>{{
-                        vm.audience.scripture || vm.hidden ? "HELD" : "LIVE"
+                        vm.audience.deckSlide || vm.audience.scripture || vm.hidden ? "HELD" : "LIVE"
                       }}</b>
                     }
                   </button>

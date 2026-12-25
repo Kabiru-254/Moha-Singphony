@@ -25,13 +25,16 @@ export function displayFrame(live: LiveServiceSnapshot) {
   const state = projectionState(live);
   const slide = state.projection;
   const base = { layout: options.layout, background: options.background };
+  if(live.desk?.deck && !live.ended && !live.projectionHidden){
+    return {...base,mode:'deck',text:live.desk.deck.image};
+  }
   const scripture = live.desk?.bible;
-  if (scripture && !live.ended) {
-    if (!live.projectionHidden && scripture.message) return {
+  if ((scripture || live.desk?.deck) && !live.ended) {
+    if (!live.projectionHidden && scripture?.message) return {
       ...base, mode:'message', title:scripture.title,
       text: JSON.stringify({message:scripture.message,lines:scripture.lines})
     };
-    if (!live.projectionHidden) return {...base, mode:'bible', title:scripture.title, text:JSON.stringify(scripture.lines)};
+    if (scripture && !live.projectionHidden) return {...base, mode:'bible', title:scripture.title, text:JSON.stringify(scripture.lines)};
     if (options.idle === 'blank') return {...base, mode:'blank'};
     return {...base, mode: options.idle || 'standby', text: options.idle === 'welcome' ? options.welcome || 'Welcome' : 'Musify'};
   }

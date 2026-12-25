@@ -52,7 +52,8 @@ html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-
 </head>
 <body>
 <div id="stage">
-  <div id="scripture" style="position:absolute;top:0;left:0;width:100%;height:100%;display:none"></div>
+  <img id="deck" alt="" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;background:#000">
+  <div id="scripture"  style="position:absolute;top:0;left:0;width:100%;height:100%;display:none"></div>
   <div id="heading"><div class="copy"></div></div>
   <div id="rule"></div>
   <div id="verse"><div class="copy"></div></div>
@@ -110,6 +111,10 @@ html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-
     if (identify) { show('test', true); el('room').textContent = room; return; }
     // A missing frame means no updated controller has published in this room yet.
     var f = frame || {mode:'standby'}, lyrics = f.mode === 'lyrics' && !!f.text;
+    var deck = f.mode === 'deck' && typeof f.text === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(f.text);
+    show('deck',deck);
+    if(deck && el('deck').getAttribute('src')!==f.text)el('deck').src=f.text;
+    if(!deck)el('deck').removeAttribute('src');
     show('scripture',f.mode === 'bible' || f.mode === 'message');
     if (f.mode === 'message') {
       try {

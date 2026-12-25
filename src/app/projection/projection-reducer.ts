@@ -21,11 +21,13 @@ import {
   SetlistSong,
 } from '../services/song.service';
 
+import {type DeckSlide,validSlideImage} from './deck-output';
 import type { Scripture } from './bible';
 
 export type ProjectionAction = {
   playbackId: string; actor?: string; token?: string; take?: boolean;
 } & (
+  | {kind:'deck'; slide: DeckSlide}
   | {kind:'scripture'; frame: Scripture}
   | {kind:'resume'}
   | {
@@ -57,6 +59,7 @@ export type ProjectionAction = {
   | {
   kind: 'blank';
   blank: boolean;
+  slide?: DeckSlide;
   frame?: Scripture;
 }
   | {
@@ -126,10 +129,26 @@ export function reduceProjection(
   // The current operator and generation are checked again on each Firebase retry.
   const desk = room.live?.desk;
   if (action.take && (!action.actor || !action.token ||
-      !['select-song','scripture','resume','follow'].includes(action.kind))) return null;
+      !['select-song','scripture','deck','resume','follow'].includes(action.kind))) return null;
   if (desk && !action.take && (desk.owner !== action.actor || desk.token !== action.token)) return null;
+  if (desk?.deck && !action.take && !['deck','blank','options'].includes(action.kind))return null;
+  if (action.kind==='deck' && !action.take && !desk?.deck)return null;
   if (desk?.bible && !action.take && !['scripture','blank','options'].includes(action.kind)) return null;
   if (['resume','scripture'].includes(action.kind) && !action.take && !desk?.bible) return null;
+
+  // Slide changes have no effect on the band's song, key or setlist.
+  if(action.kind==='deck' || (action.kind==='blank' && desk?.deck)){
+    const current=room.live;
+    if(current?.ended)return null;
+    const hidden=action.kind==='blank'?action.blank:!!(current?.projectionHidden ?? current?.current?.projection?.blank);
+    const page=action.slide ?? desk?.deck;
+    if(!page?.id || !Number.isInteger(page.number) || page.number<1 ||
+      (!hidden && (!validSlideImage(page.image) || page.image.length>50000)))return null;
+    const base=current ?? new SongService(new MessageService()).snapshot();
+    const deck={id:page.id,number:page.number,image:hidden?'':page.image};
+    const live={...base,projectionHidden:hidden,desk:{owner:action.actor,token:action.token,deck}};
+    return {room:{...room,live},cues:[],setlistsChanged:false,invitationChanged:false};
+  }
 
   const messages = new MessageService();
   const songs = new SongService(messages);
