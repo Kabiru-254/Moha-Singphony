@@ -1,0 +1,34 @@
+:host{display:block;min-width:0;color:#1e392f}
+:host([hidden]),[hidden]{display:none}
+section{background:#fffefb;border:1px solid #d6dfd5;border-radius:14px;padding:clamp(12px,1.6vw,22px);display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+section.dragging{outline:3px solid #477e61}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:clamp(22px,4vw,54px) 16px;gap:14px;background:linear-gradient(145deg,#f1f6eb,#fcfaf4);border:1px dashed #afc4ac;border-radius:10px}
+.empty svg{width:48px;color:#3b674e}
+h2{margin:0;font:400 clamp(25px,2.3vw,32px)/1.17 Georgia,serif}
+p{margin:0;line-height:1.5}
+small,.empty p{color:#50685a}
+input,button{box-sizing:border-box;font:inherit;color:inherit;border:1px solid #cdd9cc;border-radius:8px;min-height:44px;min-width:0;background:white;padding:9px 13px}
+input{font-size:16px;width:100%;background:#f8faf7}
+button{cursor:pointer;font-weight:600}
+button:hover{background:#edf4e9}
+button.send{color:#fff;background:#305b46;border-color:#305b46}
+button.send:hover{background:#224634}
+button:disabled{opacity:.47;cursor:default}
+:focus-visible{outline:2px solid #498464;outline-offset:2px}
+.bar,.moves{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.name{flex:1;overflow-wrap:anywhere;font-size:18px}
+.replace{min-height:38px;font-size:14px}
+.state{color:#486453;font-size:14px;font-weight:600}
+.live{color:#a53428}
+.preview{display:grid;place-items:center;aspect-ratio:16/9;background:#101311;border-radius:6px;overflow:hidden;min-height:0;position:relative}
+.preview img{position:absolute;width:100%;height:100%;object-fit:contain}
+.preview small{color:white}
+.moves button{flex:1 0 auto}
+.results{display:grid;position:relative;max-height:clamp(180px,32vh,420px);overflow:auto;border-block:1px solid #e3e8df}
+.results button{display:grid;grid-template-columns:2.5em minmax(0,1fr);align-items:center;gap:8px;text-align:left;border:none;border-bottom:1px solid #ecede7;border-radius:0;line-height:1.45;font-weight:500}
+.results b{text-align:center;color:#426953;font-variant-numeric:tabular-nums}
+.results .selected{background:#e7efe1;box-shadow:inset 3px 0 #366249}
+.results span{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.results p{padding:14px}
+.error{color:#9e3728}
+@media(max-width:480px){.moves button{padding:8px 6px;font-size:14px}.bar{font-size:14px}}

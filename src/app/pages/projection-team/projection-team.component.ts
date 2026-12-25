@@ -1,3 +1,4 @@
+import { SlidesPanelComponent } from '../../projection/slides-panel.component';
 import { MessagePanelComponent } from '../../projection/message-panel.component';
 import { BiblePanelComponent } from '../../projection/bible-panel.component';
 import { CustomSongDialog } from '../../catalogue/custom-song-dialog';
@@ -35,7 +36,7 @@ import { TeamConsoleComponent } from '../../shared/team-console/team-console.com
 @Component({
   selector: 'app-projection-team',
   standalone: true,
-  imports: [MessagePanelComponent,BiblePanelComponent,
+  imports: [SlidesPanelComponent,MessagePanelComponent,BiblePanelComponent,
     CommonModule,
     FormsModule,
     TeamConsoleComponent,
@@ -52,7 +53,9 @@ export class ProjectionTeamComponent implements OnDestroy {
     RecipientRole.SOUND_TEAM,
   ];
   readonly vm$;
-  tab:'song'|'bible'|'message'='song';
+  tab:'song'|'bible'|'message'|'slides'='song';
+  slidesOpened=false;
+  @ViewChild(SlidesPanelComponent) slidesPanel?:SlidesPanelComponent;
   messageOpened=false;
   @ViewChild(MessagePanelComponent) messagePanel?:MessagePanelComponent;
   @ViewChild(BiblePanelComponent) bible?:BiblePanelComponent;
@@ -176,7 +179,8 @@ export class ProjectionTeamComponent implements OnDestroy {
     }
     if(this.tab!=='song'){
       if(['Enter',' '].includes(event.key) && target?.closest('button,summary,a'))return;
-      if(this.tab==='message')this.messagePanel?.key(event);
+      if(this.tab==='slides')this.slidesPanel?.key(event);
+      else if(this.tab==='message')this.messagePanel?.key(event);
       else this.bible?.key(event);
     }else if(this.control.onSong)this.control.key(event);
   }

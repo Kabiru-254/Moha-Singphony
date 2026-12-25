@@ -554,7 +554,7 @@ export class RealtimeSyncService {
         delete data['live'];
         for (const [name, value] of Object.entries(fields)) {
           if (name === 'desk' || name === 'projectionOptions' || name === 'projectionHidden') continue;
-          if (name === 'publicDisplay' && live.desk?.bible) continue;
+          if (name === 'publicDisplay' && (live.desk?.bible || live.desk?.deck)) continue;
           data['live/' + name] = value;
         }
         data['live/_projectionRevision'] = null;
@@ -707,7 +707,7 @@ export class RealtimeSyncService {
 
       // A projection operator can start a fresh room before a leader broadcasts.
       // A selection from an old service must still match its playback ID.
-      const canInitialize = action.kind === 'scripture' || action.kind === 'options' ||
+      const canInitialize = action.kind === 'deck' || action.kind === 'scripture' || action.kind === 'options' ||
         (action.kind === 'select-song' && !action.playbackId);
 
       if (canUsePerformance) {

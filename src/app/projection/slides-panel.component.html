@@ -1,0 +1,65 @@
+<section aria-label="PowerPoint slides" [class.dragging]="dragging"
+  (dragover)="$event.preventDefault();dragging=true" (dragleave)="dragging=false"
+  (drop)="$event.preventDefault();upload($event.dataTransfer?.files?.[0])">
+  <input #file hidden type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    (change)="upload(file.files?.[0]);file.value=''">
+  @if(!deck){
+    <div class="empty">
+      <svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 7h38M8 8v23h32V8M24 31v10m-8 0 8-5 8 5M17 21l7-7 7 7m-7-7v12"/>
+      </svg>
+      <h2>PowerPoint slides</h2>
+      <p>Drop a .pptx file here, or choose one on this device.</p>
+      <button class="send" [disabled]="loading" (click)="file.click()">Upload PowerPoint</button>
+      <small>Preview privately before projecting.</small>
+    </div>
+  } @else {
+    <div class="bar">
+      <strong class="name">{{deck.name}}</strong>
+      <button class="replace" [disabled]="loading" (click)="file.click()">Change file</button>
+    </div>
+    <input #search type="search" [value]="query" autocomplete="off" aria-label="Find a slide"
+      placeholder="Slide number or phrase…" (input)="filter(search.value)"
+      (keydown.enter)="matches.length && choose(matches[0].index)"
+      (keydown.escape)="filter('');search.blur()">
+    @if(query){
+      <div class="bar"><small>{{matches.length}} {{matches.length===1?'match':'matches'}}</small>
+        <button (click)="filter('')">Close search</button>
+      </div>
+    } @else {
+      <div class="bar">
+        <span class="state" [class.live]="following && !hidden">{{following ? (hidden?'Hidden':'On air') : 'Private preview'}}</span>
+        <strong>Slide {{selected+1}} of {{deck.entries.length}}</strong>
+      </div>
+      @if(!following || hidden){
+        <div class="preview">
+          @if(picture){<img [src]="picture.full" [alt]="'Preview of slide '+(selected+1)">}
+          @else if(!error){<small>Preparing slide…</small>}
+        </div>
+      }
+      <div class="moves">
+        <button aria-label="Previous slide" [disabled]="loading || !selected" (click)="move(-1)">← Back</button>
+        @if(!following){
+          <button class="send" [disabled]="loading || !picture || !desk.realtime.canSend"
+            (click)="project()">{{hidden?'Set slide':'Project'}}</button>
+        }
+        <button aria-label="Next slide" [class.send]="following" [disabled]="loading || selected+1>=deck.entries.length"
+          (click)="move(1)">Next →</button>
+      </div>
+      <small>{{hidden ? 'Output hidden. Use Show when ready.' : '← → Navigate · / Search · B Hide or show'}}</small>
+    }
+    <div class="results" #list>
+      @for(page of matches;track page.index){
+        <button [attr.data-page]="page.index" [class.selected]="page.index===selected && !query" [disabled]="loading"
+          (click)="choose(page.index)">
+          <b>{{page.index+1}}</b>
+          <span>{{query ? snippet(page) : page.title}}</span>
+        </button>
+      } @empty {
+        <p>No matching slides. Try a different number or phrase.</p>
+      }
+    </div>
+  }
+  @if(loading){<p role="status">Opening your presentation…</p>}
+  @if(error){<p class="error" role="alert">{{error}}</p>}
+</section>
