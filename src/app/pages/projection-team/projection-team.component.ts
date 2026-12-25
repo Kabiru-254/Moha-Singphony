@@ -1,3 +1,5 @@
+import { MessagePanelComponent } from '../../projection/message-panel.component';
+import { BiblePanelComponent } from '../../projection/bible-panel.component';
 import { CustomSongDialog } from '../../catalogue/custom-song-dialog';
 import { ProjectionViewService } from '../../projection/projection-view.service';
 import { activeProjectionSelection, lyricsHidden, projectionState } from '../../projection/projection-state';
@@ -33,7 +35,7 @@ import { TeamConsoleComponent } from '../../shared/team-console/team-console.com
 @Component({
   selector: 'app-projection-team',
   standalone: true,
-  imports: [
+  imports: [MessagePanelComponent,BiblePanelComponent,
     CommonModule,
     FormsModule,
     TeamConsoleComponent,
@@ -50,6 +52,16 @@ export class ProjectionTeamComponent implements OnDestroy {
     RecipientRole.SOUND_TEAM,
   ];
   readonly vm$;
+  tab:'song'|'bible'|'message'='song';
+  messageOpened=false;
+  @ViewChild(MessagePanelComponent) messagePanel?:MessagePanelComponent;
+  @ViewChild(BiblePanelComponent) bible?:BiblePanelComponent;
+  @HostListener('window:message',['$event'])
+  outputKey(event: MessageEvent){
+    if(event.origin!==location.origin || !this.display.isOutput(event.source) ||
+       event.data?.type!=='musify-output-key' || !this.control.owns)return;
+    this.onKey(new KeyboardEvent('keydown',{key:event.data.key}));
+  }
   @ViewChild('presenter') presenter?: ElementRef<HTMLElement>;
   @ViewChild('projectionControls') projectionControls?: ElementRef<HTMLElement>;
   lyricDraft = '';
@@ -153,7 +165,20 @@ export class ProjectionTeamComponent implements OnDestroy {
     }
   }
   @HostListener('document:keydown', ['$event']) onKey(event: KeyboardEvent) {
-    this.control.key(event);
+    const target=event.target as HTMLElement|null;
+    if(event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.metaKey ||
+       event.ctrlKey || event.shiftKey || target?.isContentEditable ||
+       target?.closest('input,select,textarea,[role="textbox"],[role="dialog"],[contenteditable],[data-projection-shortcuts="off"]') ||
+       document.querySelector('.cdk-overlay-pane,dialog[open],[aria-modal="true"]'))return;
+    if(event.key.toLowerCase()==='b'){
+      if(this.control.owns)this.control.key(event);
+      return;
+    }
+    if(this.tab!=='song'){
+      if(['Enter',' '].includes(event.key) && target?.closest('button,summary,a'))return;
+      if(this.tab==='message')this.messagePanel?.key(event);
+      else this.bible?.key(event);
+    }else if(this.control.onSong)this.control.key(event);
   }
   ngOnDestroy() {
     this.display.presentingHere.set(false);
@@ -242,8 +267,9 @@ export class ProjectionTeamComponent implements OnDestroy {
           current,
           slides: projectionSlides(current.song, options.layout),
           options,
-          text: outputText(current),
-          fingerprint: outputFingerprint(current, options),
+          audience:output.audience,
+          text: outputText(output.audience),
+          fingerprint: outputFingerprint(output.audience, options),
           preview,
           currentId: live ? (currentEntry?.entryId ?? null) : null,
           nextId: live ? (songs.getNextSong()?.entryId ?? null) : null,

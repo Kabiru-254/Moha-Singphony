@@ -760,3 +760,8 @@ button.lyrics-toggle.restore-lyrics:not(:disabled) {
   background: #305541;
   border-color: #305541;
 }
+
+.source-nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.source-nav button[aria-pressed=true]{color:white;background:#365d4c;border-color:#365d4c}
+.source-nav small{color:#516553;margin-left:8px}
+.take{width:100%;margin-top:12px}

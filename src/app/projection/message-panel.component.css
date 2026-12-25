@@ -1,0 +1,37 @@
+:host{display:block;min-width:0}
+:host([hidden]),[hidden]{display:none}
+section{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:clamp(12px,1.5vw,22px);background:white;border:1px solid #dbe2da;border-radius:15px;color:#18362e}
+button,input,textarea{box-sizing:border-box;min-width:0;min-height:42px;padding:8px 12px;border:1px solid #cedbd6;border-radius:8px;color:inherit;background:white;font:inherit}
+input,textarea{width:100%;background:#f8faf9;font-size:16px}
+textarea{margin:10px 0;line-height:1.55;resize:vertical}
+button,summary{cursor:pointer;font-weight:600}
+button:hover{background:#edf4ef}
+button.send,button[aria-pressed=true]{background:#305e49;border-color:#305e49;color:white}
+button:disabled{opacity:.48;cursor:default}
+:focus-visible{outline:2px solid #327957;outline-offset:2px}
+.bar,.filters{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.filters{justify-content:flex-start}
+.filters button{font-size:14px;min-height:36px}
+.title,.bar input{flex:1 1 120px;overflow-wrap:anywhere}
+.moves button{flex:auto;padding-inline:6px}
+small{display:block;color:#486553;line-height:1.5}
+p{margin:6px 0;line-height:1.55}
+.matches{max-height:45vh;overflow:auto}
+.matches button{display:block;width:100%;text-align:left;line-height:1.5;font-weight:400;border:0;border-bottom:1px solid #e5ede5;border-radius:0;padding-block:13px;overflow-wrap:anywhere}
+.matches span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.reading{background:#f6f7f1;padding:15px 12px;border-radius:10px;font:500 clamp(18px,1.47vw,24px)/1.5 "Musify Inter",Inter,Arial,sans-serif;overflow-wrap:anywhere}
+.reading div{display:grid;grid-template-columns:1.8em 1fr;gap:.45em}
+.reading sup{position:static;text-align:right;color:#48715e;line-height:2.35;font-size:.61em}
+.library{border-top:1px solid #e2e8dc;padding-top:12px}
+details .bar{margin:12px 0}
+summary{color:#365d4c;line-height:1.6}
+.remove{color:#873320;background:none;border:none}
+mark{color:#164024;background:#e0efd3;font-weight:650}
+
+.download{display:grid;gap:10px;padding:clamp(14px,2vw,24px);background:#f4f7ef;border:1px solid #dae6d6;border-radius:12px}
+.download strong{font-size:1.1rem}
+.download progress{width:100%;accent-color:#305e49}
+.download button.send{min-height:48px}
+.library p{font-size:.875rem;color:#486553}
+.library a{color:#26533f;text-decoration:underline}
+.library small{margin-block:10px}

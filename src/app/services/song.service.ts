@@ -71,6 +71,7 @@ export interface InvitationState {
   resolved: boolean;
 }
 export interface LiveServiceSnapshot {
+  desk?: import('../projection/bible').Desk;
   projectionHidden?: boolean;
   projectionOptions?: ProjectionOptions;
   projectionSelection?: ProjectionSelection | null;
@@ -99,6 +100,7 @@ export interface ProjectionPreview {
   providedIn: 'root',
 })
 export class SongService {
+  private desk?: import('../projection/bible').Desk;
   private projectionHidden = false;
   readonly projectionSelection$ = new BehaviorSubject<ProjectionSelection | null>(null);
   readonly projectionOptions$ = new BehaviorSubject<ProjectionOptions>({
@@ -203,6 +205,7 @@ export class SongService {
 
   snapshot(): LiveServiceSnapshot {
     return {
+      desk: this.desk,
       projectionHidden: this.projectionHidden,
       projectionOptions: this.projectionOptions$.value,
       projectionSelection: this.projectionSelection$.value,
@@ -218,6 +221,7 @@ export class SongService {
   }
 
   ingestLive(value: LiveServiceSnapshot | null): void {
+    this.desk = value?.desk;
     this.projectionHidden = value ? lyricsHidden(value) : false;
     this.projectionOptions$.next(projectionOptions(value?.projectionOptions));
     this.projectionSelection$.next(value ? activeProjectionSelection(value) : null);
@@ -1025,6 +1029,7 @@ export class SongService {
   }
 
   finishService(): void {
+    this.desk = undefined;
     // Saved setlists remain available for future use.
     this.setBroadcastSetlist(null);
     this.clearProjectionPreview();

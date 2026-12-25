@@ -89,7 +89,7 @@ export class ProjectionOutputComponent implements OnDestroy {
     public view: ProjectionViewService,
   ) {
     this.vm$ = view.vm$.pipe(
-      map(({ current: state, options }) => ({
+      map(({ audience: state, options }) => ({
         state,
         text: outputText(state),
         options,
@@ -166,7 +166,12 @@ export class ProjectionOutputComponent implements OnDestroy {
       if (!event.repeat) this.fullscreen();
       return;
     }
-    if (this.operator && !this.identifying) this.control.key(event);
+    if (this.operator && !this.identifying && window.opener && !event.repeat &&
+        !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
+        /^(Arrow(Left|Right|Up|Down)|PageUp|PageDown|[0-9bBcC ])$/.test(event.key)) {
+      event.preventDefault();
+      window.opener.postMessage({type:'musify-output-key',key:event.key},location.origin);
+    }
   }
   private get inFullscreen(): boolean {
     const doc = document as Document & { webkitFullscreenElement?: Element | null };

@@ -1,0 +1,47 @@
+import '@angular/compiler';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {Bible,verseRef} from '../../src/app/projection/bible';
+import {reduceProjection} from '../../src/app/projection/projection-reducer';
+import {displayFrame} from '../../src/app/projection/public-display';
+const db=new Bible(JSON.parse(readFileSync('public/bible/kjv-527dfa3a.json','utf8')));
+assert.equal(db.books.length,66);
+assert.equal(db.verses.length,31102);
+assert.equal(db.search('Jn 3:16-18').length,3);
+assert.equal(db.search('1cor13:4,6').length,2);
+assert.equal(db.search('Ps 119').length,176);
+assert.equal(verseRef(db.search('God so loved the world')[0]),'John 3:16');
+assert.equal(db.search('John 3:99').length,0);
+for(const v of db.verses){
+ const rows=db.wrap(v.i);
+ assert.equal(rows.join(' ').replace(/[{}]/g,''),v.text.trim().replace(/\s+/g,' '),verseRef(v));
+ for(const line of rows)assert.equal((line.match(/{/g)||[]).length,(line.match(/}/g)||[]).length);
+}
+console.log('All verse text survives wrapping; reference and phrase search OK');
+const frame=db.frame(db.search('Matt 5:3')[0].i,0,'full');
+assert.ok(frame.lines[0].text.includes('{'));
+const next=db.move(frame,1,false,'full');
+assert.equal(next.verse,frame.verse+1);
+assert.equal(db.move(frame,1,true,'subtitles').lines.length,2);
+assert.equal(db.move(db.frame(db.search('Gen 1:31')[0].i,0,'full'),1,false,'full').lines[0].verse,1);
+let room:any={};
+const go=(a:any)=>{
+ const r=reduceProjection(room,{playbackId:'',actor:'a',token:'one',...a});
+ assert.ok(r,'rejected '+a.kind);
+ assert.equal(r.cues.length,0);
+ room=r.room;
+ return displayFrame(room.live);
+};
+go({kind:'select-song',take:true,selectionId:'song',song:{title:'Test',lyrics:'Verse 1\nOne\n\nVerse 2\nTwo'}});
+const song=displayFrame(room.live);
+assert.equal(song.mode,'lyrics');
+const current=structuredClone(room.live.current);
+assert.equal(go({kind:'scripture',take:true,frame}).mode,'bible');
+assert.equal(go({kind:'blank',blank:true}).mode,'standby');
+assert.equal(go({kind:'scripture',frame:next}).mode,'standby');
+assert.equal(go({kind:'blank',blank:false}).title,next.title);
+assert.equal(go({kind:'scripture',actor:'b',token:'two',take:true,frame}).title,frame.title);
+assert.equal(reduceProjection(room,{kind:'scripture',actor:'a',token:'one',frame:next,playbackId:''}),null);
+assert.deepEqual(room.live.current,current);
+assert.deepEqual(go({kind:'resume',take:true,token:'three'}),song);
+console.log('Song, scripture, hide, move, show, takeover, stale operator, song restore OK');

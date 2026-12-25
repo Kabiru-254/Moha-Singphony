@@ -7,7 +7,7 @@ import {
 import { SongService, LiveServiceSnapshot } from '../services/song.service';
 import { RealtimeSyncService } from '../services/realtime-sync.service';
 import { ProjectionAction, reduceProjection } from './projection-reducer';
-import { projectionState } from './projection-state';
+import { audienceState, projectionState } from './projection-state';
 import { projectionOptions } from './projection-model';
 import { outputFingerprint } from './projection-display.service';
 interface VisualFrame {
@@ -16,6 +16,7 @@ interface VisualFrame {
   basePlaybackId: string;
   pending: boolean;
   contexts?: string[];
+  previousOwner?: string;
 }
 // Visual fast path only. Musical actions and durable state still come from Firebase.
 @Injectable({ providedIn: 'root' })
@@ -36,7 +37,7 @@ export class ProjectionViewService implements OnDestroy {
     this.vm$ = combineLatest([messages.currentSong$, songs.projectionOptions$,
       songs.projectionSelection$, songs.ended$, this.visual]).pipe(map(() => {
         const live = this.live;
-        return { current: projectionState(live), options: projectionOptions(live.projectionOptions),
+        return { current: projectionState(live), audience: audienceState(live), options: projectionOptions(live.projectionOptions),
           pending: !!this.visual.value?.pending };
       }));
     this.subscription = combineLatest([
@@ -69,7 +70,10 @@ export class ProjectionViewService implements OnDestroy {
   }
   stage(action: ProjectionAction): string | null {
     const before = this.live;
-    const next = reduceProjection({ live: before }, action);
+    const next = action.kind==='scripture' && !before.ended &&
+        (action.take || (before.desk?.owner===action.actor && before.desk?.token===action.token && before.desk?.bible))
+      ? {room:{live:{...before,desk:{owner:action.actor,token:action.token,bible:action.frame}}}}
+      : reduceProjection({ live: before }, action);
 
     if (!next) return null;
 
@@ -89,6 +93,7 @@ export class ProjectionViewService implements OnDestroy {
       live: next.room.live,
       basePlaybackId:
         this.messages.getCurrentSongState().playbackId || '',
+      previousOwner: this.visual.value?.previousOwner ?? this.songs.snapshot().desk?.owner ?? '',
       contexts,
       pending: true,
     };
@@ -150,8 +155,8 @@ export class ProjectionViewService implements OnDestroy {
   }
   private confirmed(frame: VisualFrame): boolean {
     const live = this.songs.snapshot();
-    return !frame.pending && outputFingerprint(projectionState(live), projectionOptions(live.projectionOptions)) ===
-      outputFingerprint(projectionState(frame.live), projectionOptions(frame.live.projectionOptions));
+    return !frame.pending && outputFingerprint(audienceState(live), projectionOptions(live.projectionOptions)) ===
+      outputFingerprint(audienceState(frame.live), projectionOptions(frame.live.projectionOptions));
   }
   private set(frame: VisualFrame) {
     if (this.confirmed(frame)) { this.clear(); return; }
@@ -173,6 +178,8 @@ export class ProjectionViewService implements OnDestroy {
     frame: VisualFrame,
     state: CurrentSongState,
   ): boolean {
+    const owner = this.songs.snapshot().desk?.owner;
+    if (owner && owner !== frame.previousOwner && owner !== frame.live.desk?.owner) return false;
     if (frame.contexts?.length) {
       return frame.contexts.includes(this.context(state));
     }

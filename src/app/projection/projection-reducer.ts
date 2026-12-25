@@ -21,7 +21,13 @@ import {
   SetlistSong,
 } from '../services/song.service';
 
-export type ProjectionAction = { playbackId: string } & (
+import type { Scripture } from './bible';
+
+export type ProjectionAction = {
+  playbackId: string; actor?: string; token?: string; take?: boolean;
+} & (
+  | {kind:'scripture'; frame: Scripture}
+  | {kind:'resume'}
   | {
   kind: 'select-song';
   song: Song;
@@ -41,6 +47,7 @@ export type ProjectionAction = { playbackId: string } & (
 }
   | {
   kind: 'options';
+  frame?: Scripture;
   options: ProjectionOptions;
 }
   | {
@@ -50,6 +57,7 @@ export type ProjectionAction = { playbackId: string } & (
   | {
   kind: 'blank';
   blank: boolean;
+  frame?: Scripture;
 }
   | {
   kind: 'lyrics';
@@ -115,6 +123,14 @@ export function reduceProjection(
 ): ProjectionResult | null {
   room = room || {};
 
+  // The current operator and generation are checked again on each Firebase retry.
+  const desk = room.live?.desk;
+  if (action.take && (!action.actor || !action.token ||
+      !['select-song','scripture','resume','follow'].includes(action.kind))) return null;
+  if (desk && !action.take && (desk.owner !== action.actor || desk.token !== action.token)) return null;
+  if (desk?.bible && !action.take && !['scripture','blank','options'].includes(action.kind)) return null;
+  if (['resume','scripture'].includes(action.kind) && !action.take && !desk?.bible) return null;
+
   const messages = new MessageService();
   const songs = new SongService(messages);
 
@@ -144,13 +160,31 @@ export function reduceProjection(
 
   messages.messagesLocal$.subscribe((cue) => cues.push(cue));
 
+  // This runs again on a transaction retry. Re-evaluate visibility and
+  // layout from the actual live state before writing any Message text.
+  const outputReading=(frame:Scripture|undefined,state:LiveServiceSnapshot)=>{
+    if(!frame?.message)return frame;
+    if(state.projectionHidden)return {
+      title:'The Message',verse:0,line:0,message:{id:frame.message.id,reference:''},
+      lines:[{id:'hidden',verse:0,text:''}]
+    };
+    const limit=state.projectionOptions?.layout==='subtitles'?2:6;
+    return {...frame,lines:frame.lines.slice(0,limit)};
+  };
+
   const finish = (
     nextLive: LiveServiceSnapshot,
     independent = false,
   ): ProjectionResult => ({
     room: JSON.parse(JSON.stringify({
       ...room,
-      live: nextLive,
+      live: {
+        ...nextLive,
+        desk: action.take
+          ? {owner: action.actor, token: action.token, bible: action.kind === 'scripture' ? outputReading(action.frame,nextLive) : undefined}
+          : action.kind === 'scripture' || ((action.kind === 'options' || action.kind==='blank') && desk?.bible)
+            ? {...desk, bible: outputReading(action.frame ?? desk.bible,nextLive)} : desk,
+      },
       ...(!independent && setlistsChanged
         ? { setlists: lists }
         : {}),
@@ -162,6 +196,13 @@ export function reduceProjection(
     setlistsChanged: !independent && setlistsChanged,
     invitationChanged: !independent && invitationChanged,
   });
+
+  if (action.kind === 'scripture' || action.kind === 'resume') {
+    return live.ended ? null : finish(live, true);
+  }
+  if (desk?.bible && action.kind === 'blank') {
+    return finish({...live, projectionHidden:action.blank}, true);
+  }
 
   if (action.kind === 'select-song') {
     if (

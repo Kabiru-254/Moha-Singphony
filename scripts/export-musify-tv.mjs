@@ -9,9 +9,10 @@ if (!apiKey || !/^https:\/\/[a-zA-Z0-9.-]+\/?$/.test(firebaseDatabaseUrl))
   throw Error('Missing Firebase web configuration in the production build.');
 await mkdir(out);
 for (const dir of ['icons','fonts']) await mkdir(join(out,dir));
-for (const path of ['display.html','tv.js','icons/musify-dawn.svg','icons/musify-signature.svg','fonts/musify-subtitles.woff']) {
+for (const path of ['display.html','scripture-screen.js','tv.js','icons/musify-dawn.svg','icons/musify-signature.svg','fonts/musify-subtitles.woff',
+  'fonts/inter-latin-500.woff2','fonts/inter-latin-500.woff','fonts/inter-license.txt']) {
   try { await copyFile(join(from,path),join(out,path)); }
-  catch (err) { if (err.code!=='ENOENT'||!path.startsWith('fonts/')) throw err; }
+  catch (err) { if (err.code!=='ENOENT'||path !== 'fonts/musify-subtitles.woff') throw err; }
 }
 const page=(await readFile(join(from,'tv.html'),'utf8')).replace('/?full=1','https://moha-singphony.web.app/?full=1');
 for (const pagePath of ['index.html','tv.html']) await writeFile(join(out,pagePath),page);

@@ -266,7 +266,7 @@
                 type="button"
                 class="song"
                 [disabled]="busy || searching()"
-                (click)="select(song)"
+                (click)="mode === 'project' ? preview(song, true) : select(song)" 
                 >
                 <span class="song-copy">
                   <strong>{{ song.title }}</strong>
@@ -287,7 +287,7 @@
                 <span class="row-action">
                   {{
                   mode === "project"
-                  ? "Project"
+                  ? "Choose"
                   : mode === "live"
                   ? catalogue.preferredKey(song.songId)
                   ? "Broadcast"
@@ -299,15 +299,17 @@
                   <span aria-hidden="true">→</span>
                 </span>
               </button>
+              @if(mode!=='project'){
               <button
                 type="button"
-                class="preview-button"
+                class="preview-button" 
                 [disabled]="busy || searching()"
                 (click)="preview(song, true)"
                 [attr.aria-label]="'Preview lyrics for ' + song.title"
                 >
                 Preview
               </button>
+              }
             }
           </article>
         }

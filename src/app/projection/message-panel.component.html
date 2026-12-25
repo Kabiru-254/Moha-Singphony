@@ -1,0 +1,103 @@
+<section aria-label="The Message">
+  <div class="bar"><strong>The Message</strong>
+    <small>{{following?'Controlling output':'Private preview'}}</small>
+  </div>
+  @if(count && !busy){
+    <input type="search" maxlength="300" aria-label="Search The Message" #search autocomplete="off"
+      placeholder="630728 24, The Rapture p67, or words…" [value]="query"
+      (input)="find(search.value)" (keydown.enter)="find(search.value,true)" (keydown.escape)="close()">
+    <div class="filters">
+      @for(f of [['all','All'],['sermons','Sermons'],['cab','Church Age Book']];track f[0]){
+        <button [attr.aria-pressed]="scope===f[0]" (click)="scope=f[0];find(query)">{{f[1]}}</button>
+      }
+      @if(searching){<button (click)="close()">Close</button>}
+      @else{<button (click)="find('')">Browse</button>}
+    </div>
+    @if(searching){
+      <div class="matches">
+        @for(hit of results;track $index){
+          <button (click)="open(hit)">
+            <strong>{{hit.title}}</strong>
+            <small>{{label(hit,hit.page)}}{{hit.number?' · ¶ '+hit.number:''}}{{hit.end?'–'+hit.end:''}}</small>
+            @if(hit.parts.length){
+              <span>@for(part of hit.parts;track $index){@if(part.hit){<mark>{{part.text}}</mark>}@else{{{part.text}}}}</span>
+            }
+          </button>
+        } @empty { @if(!waiting){<p>No match in this library. Check the reference or try fewer words.</p>} }
+        @if(waiting){<small>Searching…</small>}
+        @if(more){<button (click)="find(query,false,limit+40)">More results</button>}
+      </div>
+    } @else if(reading;as r){
+      <div class="bar">
+        <div class="title"><strong>{{r.doc.title}}</strong><small>{{r.reference(size)}}</small></div>
+        <button class="send" [disabled]="!desk.realtime.canSend" (click)="project()">{{following?'Project again':'Project'}}</button>
+      </div>
+      <div class="reading">
+        @for(row of r.visible(size); track row;let first=$first){
+          <div><sup>{{first||row.start===0?row.p.number:''}}</sup><span>{{row.p.text.slice(row.start,row.end)}}</span></div>
+        }
+      </div>
+      <div class="bar moves">
+        <button (click)="move(-size)" [disabled]="!r.line">← Back</button>
+        <button (click)="move(-1)" [disabled]="!r.line" aria-label="Previous line">↑</button>
+        <button (click)="move(1)" [disabled]="r.line+1>=r.rows.length" aria-label="Next line">↓</button>
+        <button (click)="move(size)" [disabled]="r.line+size>=r.rows.length">Next →</button>
+      </div>
+      <small>← → Screen · ↑ ↓ Line · B Hide / show · / Search</small>
+      @if(excerpt){<button (click)="jump(r.paragraph.number)">Preview full text</button>}
+      <details>
+        <summary>Jump to a paragraph or select an excerpt</summary>
+        <div class="bar">
+          <input #num type="number" min="1" aria-label="Paragraph" [value]="r.paragraph.number" (keydown.enter)="jump(num.valueAsNumber)">
+          <button (click)="jump(num.valueAsNumber)">Preview paragraph</button>
+        </div>
+        <textarea #part readonly aria-label="Select words to preview" rows="5" [value]="r.paragraph.text"></textarea>
+        <button (click)="select(part)">Preview selection</button>
+      </details>
+    } @else {
+      <small>Search both collections together. Use quotation marks for an exact phrase.</small>
+    }
+  }
+  @if(notice){<p role="status">{{notice}}</p>}
+  @if(downloading){
+    <div class="download">
+      <strong>{{busy}}</strong>
+      <progress aria-label="Sermons saved" [max]="total" [value]="saved"></progress>
+      <div class="bar">
+        <small role="status">{{saved}} of {{total}} saved</small>
+        <button (click)="pause()">Pause</button>
+      </div>
+    </div>
+  } @else if(busy){<p role="status">{{busy}}</p>}
+  @else if(total && saved<total){
+    <div class="download">
+      <strong>English sermons</strong>
+      <small>{{saved ? saved + ' of ' + total + ' saved' : '1,206 sermons · About 105 MB, plus local search storage'}}</small>
+      <button class="send" [disabled]="inUse" (click)="manage('download')">
+        {{saved ? 'Resume download' : 'Download The Message'}}
+      </button>
+      <small>Saved in this browser. Only projected lines are shared.</small>
+    </div>
+  }
+  @if(report){<p role="status">{{report}}</p>}
+  <details class="library">
+    <summary>Local library @if(count){ · {{sermons}} sermons · {{chapters}} chapters}</summary>
+    <p>English sermon texts: Voice of God Recordings. Metadata: branham-player. JSON conversion:
+      <a href="https://github.com/philipatosam/bro-william-branham-sermon-library" target="_blank" rel="noopener noreferrer">philipatosam</a>
+      · <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>.
+    </p>
+    <small>The separate Church Age Book can be added from a local file.</small>
+    <input hidden type="file" accept=".json,application/json" multiple #files
+      (change)="manage('install',files.files);files.value=''">
+    <button [disabled]="!!busy || inUse" (click)="files.click()">Import additional files</button>
+    @if(count){
+      @if(inUse){<small>Switch output before replacing or clearing this edition.</small>}
+      @else if(!confirm){<button class="remove" (click)="confirm=true">Remove local library</button>}
+      @else{
+        <p>Remove all {{count}} paragraphs from this browser?</p>
+        <button (click)="confirm=false">Keep</button>
+        <button class="remove" (click)="manage('clear')">Remove</button>
+      }
+    }
+  </details>
+</section>

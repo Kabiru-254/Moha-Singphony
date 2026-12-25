@@ -31,3 +31,10 @@ export interface ProjectionSelection {
   // the newly selected song from the leader.
   awaitingLeader?: boolean;
 }
+
+export function audienceState(live: LiveServiceSnapshot): CurrentSongState {
+  const state = projectionState(live);
+  if (!live.desk?.bible || live.ended) return state;
+  return {...state, song: null, projection: null, isPrayer: false,
+    scripture: live.desk.bible, scriptureHidden: lyricsHidden(live)};
+}

@@ -8,6 +8,17 @@
 <title>Musify · Lyrics</title>
 <meta name="musify-display" content="2">
 <style>
+/* Inter Medium Latin, @fontsource/inter 5.2.8. See inter-license.txt. */
+@font-face {
+  font-family: "Musify Inter";
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/inter-latin-500.woff2") format("woff2"),
+       url("/fonts/inter-latin-500.woff") format("woff");
+}
+</style>
+<style>
 @font-face{font-family:MusifySub;src:url(/fonts/musify-subtitles.woff) format("woff");font-display:swap}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-select:none;width:100%;height:100%;overflow:hidden;background:#000;color:white;font-family:Arial,Helvetica,sans-serif}
@@ -41,6 +52,7 @@ html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-
 </head>
 <body>
 <div id="stage">
+  <div id="scripture" style="position:absolute;top:0;left:0;width:100%;height:100%;display:none"></div>
   <div id="heading"><div class="copy"></div></div>
   <div id="rule"></div>
   <div id="verse"><div class="copy"></div></div>
@@ -57,6 +69,7 @@ html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-
   <a id="retry" href="">Retry</a>
 </div>
 <noscript><div id="noscript">Enable JavaScript to display Musify lyrics.</div></noscript>
+<script src="/scripture-screen.js"></script>
 <script>
 // Keep this file independent of Angular and browser-only layout APIs used on the desk.
 (function () {
@@ -97,6 +110,17 @@ html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-
     if (identify) { show('test', true); el('room').textContent = room; return; }
     // A missing frame means no updated controller has published in this room yet.
     var f = frame || {mode:'standby'}, lyrics = f.mode === 'lyrics' && !!f.text;
+    show('scripture',f.mode === 'bible' || f.mode === 'message');
+    if (f.mode === 'message') {
+      try {
+        var reading = JSON.parse(f.text);
+        reading.title = f.title;
+        window.musifyScripture(el('scripture'),reading,f.layout,f.background);
+      } catch(e) { el('scripture').textContent = ''; }
+    } else if (f.mode === 'bible') {
+      try { window.musifyScripture(el('scripture'),{title:f.title,lines:JSON.parse(f.text)},f.layout,f.background); }
+      catch(e) { el('scripture').textContent = ''; }
+    } else el('scripture')._previous = null;
     var full = lyrics && f.layout !== 'subtitles';
     var idle = f.mode === 'welcome' || f.mode === 'standby';
     var bg = Object.prototype.hasOwnProperty.call(colors, f.background) ? colors[f.background] : '#000';

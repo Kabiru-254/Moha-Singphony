@@ -2,7 +2,7 @@ import { idleMessage, songReference } from './public-display';
 import {
   Component,
   Input,
-  OnChanges,
+  OnChanges, ViewChild, ElementRef,
 } from '@angular/core';
 
 import {
@@ -80,6 +80,8 @@ import {
               Confirm this input with the technical team.
             </text>
           </svg>
+        } @else if (state?.scripture && !state?.scriptureHidden) {
+          <div #scripture style="position:absolute;inset:0"></div>
         } @else if (!text && standby) {
           <div class="standby" [class.welcome]="options.idle === 'welcome'">
             @if (options.idle === 'welcome') {
@@ -347,7 +349,18 @@ export class LyricCanvasComponent implements OnChanges {
     navigationLabel: '',
   };
 
+  private page?: HTMLElement;
+  @ViewChild('scripture') set scriptureHost(ref:ElementRef<HTMLElement>|undefined){
+    this.page=ref?.nativeElement;
+    this.renderBible();
+  }
+  private renderBible(){
+    if (this.page && this.state?.scripture && !this.state.scriptureHidden) {
+      (window as any).musifyScripture(this.page,this.state.scripture,this.options.layout,this.options.background);
+    }
+  }
   ngOnChanges(): void {
+    this.renderBible();
     this.progress = projectionProgress(
       this.state?.song ?? null,
       this.state?.projection,

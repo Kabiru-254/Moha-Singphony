@@ -40,6 +40,7 @@ export function outputFingerprint(
   options: ProjectionOptions,
 ): string {
   const value = JSON.stringify([
+    state.scripture, state.scriptureHidden,
     state.playbackId || '',
     outputText(state),
     state.projection?.id || '',
@@ -66,6 +67,7 @@ export class ProjectionDisplayService implements OnDestroy {
   readonly tick = signal(Date.now());
   selectedIndex = -1;
   private details?: ScreenDetails;
+  isOutput(source: MessageEventSource | null) {return !!this.output && source === this.output;}
   private output: Window | null = null;
   private fullscreenAttempted = false;
   private openedAt = 0;

@@ -1,6 +1,9 @@
+import type { Reading } from './message-reading';
+import { loadBible, type Scripture } from './bible';
 import { ProjectionViewService } from './projection-view.service';
 import {
   activeProjectionSelection,
+  lyricsHidden,
   projectionState,
 } from './projection-state';
 import { Injectable, signal } from '@angular/core';
@@ -101,6 +104,26 @@ export function projectionShortcut(
 
 @Injectable({ providedIn: 'root' })
 export class ProjectionControlService {
+  readonly actor = crypto.randomUUID();
+  get owns(){return this.view.live.desk?.owner === this.actor;}
+  get onSong(){return this.owns && !this.view.live.desk?.bible;}
+  get canConfigure(){return this.owns || !this.view.live.desk;}
+  // Freeze both variants on the desk. Changing a private search/selection must
+  // never change what is shown by unhide or a layout switch.
+  private heldMessage?:{full:Scripture; subtitles:Scripture};
+  projectMessage(reading:Reading,take=false){
+    const live=this.view.live;
+    if(!take && (!this.owns || !live.desk?.bible?.message))return;
+    this.heldMessage={full:reading.frame(6),subtitles:reading.frame(2)};
+    if(!take && lyricsHidden(live))return;
+    return this.projectBible(this.heldMessage[live.projectionOptions?.layout ?? 'full'],take);
+  }
+  projectBible(frame:Scripture, take=false){
+    return this.send({kind:'scripture',frame,playbackId:'',take});
+  }
+  resumeSong(){
+    return this.send({kind:'resume',take:true,playbackId:''});
+  }
   readonly busy = signal(false);
   readonly error = signal('');
   constructor(
@@ -211,7 +234,14 @@ export class ProjectionControlService {
       this.error.set('Wait for the service connection.');
       return false;
     }
+    const take = action.take || action.kind==='select-song' || action.kind==='follow';
+    if (!take && !this.owns && !(action.kind==='options' && this.canConfigure)) {
+      this.error.set('Choose Project to take control first.');
+      return false;
+    }
+    action = {...action, actor:this.actor, take, token:take ? crypto.randomUUID() : this.view.live.desk?.token};
     const navigationAction =
+      action.kind === 'scripture' ||
       action.kind === 'slide' ||
       action.kind === 'blank' ||
       action.kind === 'advance';
@@ -221,12 +251,17 @@ export class ProjectionControlService {
     }
     const id = this.view.stage(action);
     if (!id) {
-      this.error.set('The song changed. Select a page from the current song.');
+      this.error.set(action.kind==='scripture' ? 'Check that the service is active, then select Project again.' :
+        'The song changed. Select a page from the current song.');
       return false;
     }
     this.busy.set(true);
     this.error.set('');
     const result = new Promise<boolean>((resolve) => {
+      // Scripture cursors are absolute. Only the last unsent move matters.
+      const last = this.queue.at(-1);
+      if (action.kind==='scripture' && !action.take && last?.action.kind==='scripture' &&
+          !last.action.take && last.action.token===action.token) this.queue.pop()?.resolve(true);
       this.queue.push({
         action,
         id,
@@ -317,6 +352,14 @@ export class ProjectionControlService {
     }
   }
   blank() {
+    if(this.view.live.desk?.bible) {
+      const live=this.view.live;
+      const blank=!lyricsHidden(live);
+      const frame=!blank && live.desk?.bible?.message
+        ? this.heldMessage?.[live.projectionOptions?.layout ?? 'full'] : undefined;
+      void this.send({kind:'blank',blank,frame,playbackId:''});
+      return;
+    }
     const state = projectionState(this.view.live);
     if (state.playbackId && state.projection)
       void this.send({
@@ -325,9 +368,12 @@ export class ProjectionControlService {
         blank: !state.projection.blank,
       });
   }
-  options(options: ProjectionOptions) {
+  async options(options: ProjectionOptions) {
+    const scripture=this.view.live.desk?.bible;
+    const frame=scripture?.message ? this.heldMessage?.[options.layout] : scripture ? (await loadBible()).frame(scripture.verse,scripture.line,options.layout) : undefined;
+    if (this.view.live.desk?.bible !== scripture) return false;
     return this.send({
-      kind: 'options',
+      kind: 'options', frame,
       playbackId: projectionState(this.view.live).playbackId || '',
       options,
     });

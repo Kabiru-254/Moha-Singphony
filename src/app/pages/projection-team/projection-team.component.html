@@ -5,6 +5,13 @@
     tabindex="-1"
     aria-label="Projection controls"
     >
+    <nav class="source-nav" aria-label="Prepare content">
+      <button [attr.aria-pressed]="tab==='song'" (click)="tab='song'">Songs</button>
+      <button [attr.aria-pressed]="tab==='bible'" (click)="tab='bible'">Bible</button>
+      <button [attr.aria-pressed]="tab==='message'" (click)="messageOpened=true;tab='message'">The Message</button>
+      @if(view.live.desk && !control.owns){<small>Another operator is live. Project to take control.</small>}
+    </nav>
+    @if(tab==='song'){
     <header class="desk-heading">
       <div class="projection-title">
         <small>PROJECTION DESK</small>
@@ -72,6 +79,7 @@
         </div>
       </section>
     }
+    }
     <div
       #presenter
       class="local-presentation"
@@ -79,27 +87,28 @@
       >
       <app-lyric-canvas
         [text]="vm.text"
-        [state]="vm.current"
+        [state]="vm.audience"
         [options]="vm.options"
       ></app-lyric-canvas>
     </div>
-    @if (vm.independent) {
+    @if (tab==='song' && vm.independent && !vm.audience.scripture) {
       <p class="setup-note">
         Independent projection. The musicians’ song and key are unchanged.
       </p>
     }
-    @if (vm.waitingLeader) {
+    @if (tab==='song' && vm.waitingLeader) {
       <p class="setup-note">
         The previous output remains visible until you project the song above.
       </p>
     }
     <details class="output-settings">
       <summary>Display settings{{ display.misplaced() ? ' · Check output' : display.noResponse() ? ' · Check lyrics window' : '' }}</summary>
+      @if(control.canConfigure){
       <div class="display-fields">
         <label>Layout
           <select [ngModel]="vm.options.layout" (ngModelChange)="setLayout($event)"
             [disabled]="busy || !realtime.canSend">
-            <option value="full">Full lyrics</option>
+            <option value="full">Full screen</option>
             <option value="subtitles">Subtitles</option>
           </select>
         </label>
@@ -113,7 +122,7 @@
             <option value="transparent">Transparent</option>
           </select>
         </label>
-        <label>When lyrics are hidden
+        <label>When hidden
           <select [ngModel]="vm.options.idle || 'standby'" (ngModelChange)="setIdle($event)"
             [disabled]="busy || !realtime.canSend">
             <option value="standby">Musify standby</option>
@@ -131,6 +140,7 @@
           <button type="button" [disabled]="busy || !realtime.canSend"
             (click)="setIdle('welcome', welcome.value)">Save message</button>
         </div>
+      }
       }
       @if (display.canChooseScreen) {
         <div class="display-row screen-picker">
@@ -200,6 +210,7 @@
           {{ projectionError }}
         </p>
       }
+      @if(tab==='song' && control.onSong){
       @if (editingLyrics) {
         <div class="lyrics-edit">
           <label
@@ -237,12 +248,13 @@
           Edit song lyrics
         </button>
       }
+      }
       <div class="desk-grid">
         <section class="preview-column">
           <div class="preview-heading">
-            <strong>Preview</strong>
+            <strong>{{vm.audience.scripture?.title || vm.audience.song?.title || 'Output'}}</strong>
             @if (vm.hidden) {
-              <b class="hidden-status" role="status">Lyrics hidden</b>
+              <b class="hidden-status" role="status">Hidden</b>
             }
             <span>{{ busy ? "Sending…" : display.status(vm.fingerprint) }}</span>
             </div>
@@ -252,10 +264,17 @@
               >
               <app-lyric-canvas
                 [text]="vm.text"
-                [state]="vm.current"
+                [state]="vm.audience"
                 [options]="vm.options"
               ></app-lyric-canvas>
             </div>
+            @if(tab==='song' && !control.onSong && (vm.current.projection || vm.current.isPrayer || (vm.current.song && !vm.slides.length))){
+              <button class="primary take" [disabled]="busy || !realtime.canSend"
+                (click)="control.resumeSong()">
+                {{vm.current.isPrayer ? 'Resume prayer' : !vm.slides.length ? 'Take control to edit lyrics' : 'Project current slide'}}
+              </button>
+            }
+            @if(tab==='song' && control.onSong){
             <div class="transport">
               <button
                 type="button"
@@ -294,16 +313,27 @@
                 and accompaniment key. Start the next song when ready.
               </p>
             }
-            <button type="button" class="lyrics-toggle" [class.restore-lyrics]="vm.hidden" (click)="blank()"
-              [disabled]="!realtime.canSend || !vm.current.projection" aria-keyshortcuts="B">
-              {{ vm.hidden ? 'Show lyrics' : 'Hide lyrics' }}
+            }
+            @if(control.owns){
+            <button type="button" class="lyrics-toggle"  [class.restore-lyrics]="vm.hidden" (click)="blank()"
+              [disabled]="!realtime.canSend || (!vm.audience.scripture && !vm.current.projection)" aria-keyshortcuts="B">
+              {{ vm.hidden ? 'Show' : 'Hide' }}
             </button>
+            }
+            @if(tab==='song'){
             <details class="desk-shortcuts">
               <summary>Keyboard shortcuts</summary>
               <p>← / → Previous / next &nbsp; · &nbsp; 1–9 Verse &nbsp; · &nbsp; C Chorus &nbsp; · &nbsp; B Hide / show</p>
             </details>
+            }
           </section>
-          <section class="slide-list" aria-label="Projection slides">
+          @if(messageOpened){
+            <app-message-panel [hidden]="tab!=='message'"></app-message-panel>
+          }
+          @if(tab==='bible'){
+            <app-bible-panel></app-bible-panel>
+          } @else if(tab==='song'){
+          <section class="slide-list"  aria-label="Projection slides">
             @if (!vm.slides.length) {
               <p>
                 {{
@@ -316,11 +346,11 @@
             @for (slide of vm.slides; track slide; let i = $index) {
               <button
                 class="slide-card"
-                [class.on-air]="vm.current.projection?.id === slide.id"
+                [class.on-air]="!vm.audience.scripture && vm.current.projection?.id === slide.id"
         [disabled]="
           !realtime.canSend ||
           vm.current.isPrayer ||
-          !vm.current.playbackId
+          !vm.current.playbackId || !control.onSong
         "
                 (click)="show(slide)"
         [attr.aria-current]="
@@ -346,15 +376,17 @@
                     </div>
                     @if (vm.current.projection?.id === slide.id) {
                       <b>{{
-                        vm.hidden ? "HELD" : "LIVE"
+                        vm.audience.scripture || vm.hidden ? "HELD" : "LIVE"
                       }}</b>
                     }
                   </button>
                 }
               </section>
+            }
             </div>
           </section>
         }
+        @if(tab==='song'){
         <details class="preparation-files">
           <summary>Setlists &amp; preparation</summary>
           @if (vm$ | async; as vm) {
@@ -522,6 +554,7 @@
       </section>
     }
   </details>
+  }
   <app-team-console
     title="Projection team"
     subtitle="Coordinate with the song leader, deacon and sound team."

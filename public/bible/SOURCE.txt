@@ -1,0 +1,2 @@
+KJV Pure Cambridge Edition, red-letter markup and text via https://github.com/nolanbaxter/kjv-bible commit 527dfa3a6542be093c87e0fbd0a9b07532cf1982
+Ordered by canon and compacted into nested arrays. See LICENSE.txt.
