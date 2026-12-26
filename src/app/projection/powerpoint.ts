@@ -1,3 +1,4 @@
+import type {DeckCache} from './powerpoint-library';
 import type {DeckSlide} from './deck-output';
 import { normalizePowerPoint } from './powerpoint-normalizer';
 
@@ -5,7 +6,8 @@ interface Presentation {
   slideCount:number;
   slideSize:{width:number;height:number};
   text(index:number):string;
-  render(index:number,canvas:HTMLCanvasElement,opts:{width:number;height:number;dpr:number}):Promise<{complete:boolean}>;
+  render(index:number,canvas:HTMLCanvasElement,opts:{width:number;height:number;dpr:number;zoom:number}):Promise<{complete:boolean}>;
+  textLayer(index:number,opts:{width:number;height:number;dpr:number}):Array<{y:number;size:number;rotation:number;text:string}>;
   pendingAssetCount():number;
   destroy():void;
 }
@@ -59,26 +61,45 @@ export class PowerPoint {
   readonly entries:SlideEntry[]=[];
   private destroyed=false;
   private cache=new Map<number,Promise<PagePicture>>();
-  private constructor(private deck:Presentation,readonly name:string){}
-  static async open(file:File){
+  private constructor(private deck:Presentation,readonly name:string, public prepared?:File){}
+  static validate(file:File){
     if(!/\.pptx$/i.test(file.name))throw Error('Choose a PowerPoint file ending in .pptx.');
     if(file.size>120*1024*1024)throw Error('This file exceeds 120 MB. Compress its pictures or split the deck.');
+  }
+  static async open(file:File, saved?:DeckCache){
+    this.validate(file);
     const url=new URL('/slides/pptx-1.0.0/index.js',location.origin);
-    const engine:Module=await import(/* @vite-ignore */ url.href);
-    const normalizedFile = await normalizePowerPoint(file);
-
-    const deck = await engine.Presentation.open(normalizedFile);
-    const result=new PowerPoint(deck,file.name.replace(/\.pptx$/i,''));
+    const [engine,prepared]: [Module,File]=await Promise.all([
+      import(/* @vite-ignore */ url.href),
+      saved ? (saved.prepared || file) : normalizePowerPoint(file)
+    ]);
+    const deck=await engine.Presentation.open(prepared);
+    const result=new PowerPoint(deck,file.name.replace(/\.pptx$/i,''),!saved && file!==prepared?prepared:undefined);
     try{
       if(!deck.slideCount || !deck.slideSize.width || !deck.slideSize.height)throw Error('Empty presentation');
       for(let i=0;i<deck.slideCount;i++){
-        const text=deck.text(i).trim();
-        const title=text.split(/[\r\n]+/)[0]?.trim().slice(0,90) || 'No searchable text';
-        result.entries.push({index:i,title,text,key:normalize(text)});
-        if(i%16===15)await yieldBrowser();
+        result.entries.push(saved?.entries[i] ?? {index:i,title:'Slide '+(i+1),text:'',key:''});
       }
       return result;
     }catch(e){result.destroy();throw e;}
+  }
+  // Presentation.text lays out slides. Make number jumps available first,
+  // then build the phrase index in small chunks between browser paints.
+  async indexText(progress:()=>void){
+    let started=performance.now();
+    for(const row of this.entries){
+      if(this.destroyed)return false;
+      const text=this.deck.text(row.index).trim();
+      row.text=text;
+      row.key=normalize(text);
+      row.title=text.split(/[\r\n]+/)[0]?.trim().slice(0,90) || 'No searchable text';
+      if(performance.now()-started>=10){
+        progress();
+        await yieldBrowser();
+        started=performance.now();
+      }
+    }
+    return true;
   }
   picture(index:number):Promise<PagePicture>{
     const cached=this.cache.get(index);
@@ -88,22 +109,53 @@ export class PowerPoint {
     for(const key of this.cache.keys())if(Math.abs(key-index)>3)this.cache.delete(key);
     return task;
   }
-  private async render(index:number){
-    const native=this.deck.slideSize,scale=Math.min(1920/native.width,1080/native.height);
+  // Measure before rasterisation: CSS alone cannot recover a clipped footer.
+  private readonly zooms=new Map<number,number>();
+  private fitFooter(index:number) {
+    const prior=this.zooms.get(index);
+    if(prior!==undefined)return prior;
+    const {width,height}=this.deck.slideSize;
+    let bottom=0;
+    for(const run of this.deck.textLayer(index,{width,height,dpr:1})){
+      if(!run.text.trim() || run.rotation || run.y>height+run.size || run.y<height*.8)continue;
+      bottom=Math.max(bottom,(run.y+run.size*.25)/height);
+    }
+    const zoom=bottom>.954 ? Math.max(.85,.454/(bottom-.5)) : 1;
+    this.zooms.set(index,zoom);
+    return zoom;
+  }
+  private async canvas(index:number, width:number, height:number){
+    const native=this.deck.slideSize,scale=Math.min(width/native.width,height/native.height);
     const canvas=document.createElement('canvas');
-    const options={width:Math.round(native.width*scale),height:Math.round(native.height*scale),dpr:1};
+    const options={width:Math.round(native.width*scale),height:Math.round(native.height*scale),dpr:1,zoom:this.fitFooter(index)};
     const until=performance.now()+15000;
     while(!this.destroyed){
       const result=await this.deck.render(index,canvas,options);
       if(result.complete){
-        const image=forTV(canvas);
-        return {full:canvas.toDataURL('image/jpeg',.96),slide:{id:crypto.randomUUID(),number:index+1,image}};
+        if(options.zoom<1){
+          const ctx=canvas.getContext('2d')!;
+          const inset=(1-options.zoom)/2;
+          const [r,g,b]=ctx.getImageData(Math.ceil(canvas.width*inset)+2,Math.ceil(canvas.height*inset)+2,1,1).data;
+          ctx.globalCompositeOperation='destination-over';
+          ctx.fillStyle='rgb('+r+','+g+','+b+')';
+          ctx.fillRect(0,0,canvas.width,canvas.height);
+        }
+        return canvas;
       }
       while(!this.destroyed && this.deck.pendingAssetCount() && performance.now()<until)
         await new Promise(resolve=>setTimeout(resolve,16));
       if(performance.now()>until)throw Error('Picture decoding timed out.');
     }
     throw Error('Presentation closed');
+  }
+  async thumbnail(index:number){
+    const canvas=await this.canvas(index,320,180);
+    return canvas.toDataURL('image/jpeg',.80);
+  }
+  private async render(index:number){
+    const canvas=await this.canvas(index,1920,1080);
+    const image=forTV(canvas);
+    return {full:canvas.toDataURL('image/jpeg',.96),slide:{id:crypto.randomUUID(),number:index+1,image}};
   }
   destroy(){this.destroyed=true;this.cache.clear();this.deck.destroy();}
 }

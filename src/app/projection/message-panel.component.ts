@@ -1,9 +1,10 @@
+import {ReadingPreviewComponent} from './reading-preview.component';
 import {ChangeDetectorRef,Component,ElementRef,ViewChild,inject,OnDestroy} from '@angular/core';
 import {ProjectionControlService} from './projection-control.service';
 import {Reading,label,type DocumentText,type Match} from './message-reading';
 
 @Component({
-  selector:'app-message-panel',standalone:true,
+  selector:'app-message-panel',standalone:true, imports:[ReadingPreviewComponent],
   templateUrl:'./message-panel.component.html',
   styleUrl:'./message-panel.component.css'
 })
@@ -16,6 +17,23 @@ export class MessagePanelComponent implements OnDestroy {
   private seq=0;
   private pending?:Match;
   private quick=false;
+  private enterPending=false;
+  private projectWhenReady=false;
+  leaveTab(){
+    this.projectWhenReady=false;
+    this.enterPending=false;
+  }
+  enterSearch(input:Event, value:string){
+    const event=input as KeyboardEvent;
+    event.preventDefault();
+    event.stopPropagation();
+    if(event.repeat || event.isComposing || !value.trim())return;
+    if(this.enterPending && value===this.query && this.waiting){
+      this.projectWhenReady=true;
+      return;
+    }
+    this.find(value,true);
+  }
   private token?:string;
   private get live(){return this.desk.view.live;}
   get following(){
@@ -61,24 +79,27 @@ export class MessagePanelComponent implements OnDestroy {
             if(this.downloading){this.saved=m.saved;this.total=m.total;}
             break;
           case 'report':this.report=m.text;break;
-          case 'error':this.downloading=false;this.report=m.text;this.busy='';this.waiting=false;break;
+          case 'error':this.leaveTab();this.downloading=false;this.report=m.text;this.busy='';this.waiting=false;break;
           case 'results':
             this.waiting=false;
             this.results=m.results;this.more=m.more;
+            if(this.quick && !this.results.length)this.leaveTab();
             if(this.quick && this.results.length){
               const [first,second]=this.results;
-              if(!second || (first.match==='title' && second.match!=='title'))this.open(first);
-              else this.notice='Several matches. Choose the one you want.';
+              if(!second || (first.match==='title' && second.match!=='title'))this.open(first,true);
+              else {this.leaveTab();this.notice='Several matches. Choose the one you want.';}
             }
             break;
           case 'document': {
             const doc:DocumentText=m.doc, hit=this.pending!;
             this.waiting=false;
             if(hit.number && !doc.paragraphs.some(p=>p.number===hit.number)){
-              this.notice='Paragraph not found. Search again.';break;
+              this.leaveTab();this.notice='Paragraph not found. Search again.';break;
             }
             this.prepare(new Reading(doc,hit.number,hit.end),!!hit.end);
-            this.close();
+            const send=this.projectWhenReady && this.enterPending;
+            this.close(true);
+            if(send)this.project();
             break;
           }
         }
@@ -95,20 +116,24 @@ export class MessagePanelComponent implements OnDestroy {
   }
   find(query:string,quick=false,limit=40){
     clearTimeout(this.timer);
+    this.leaveTab();this.enterPending=quick;
     this.searching=true;this.query=query;this.quick=quick;this.limit=limit;
     this.notice='';this.waiting=true;this.more=false;
     if(limit===40)this.results=[];
     const request=++this.seq;
     this.timer=setTimeout(()=>this.worker?.postMessage({type:'search',query,scope:this.scope,request,limit}),quick?0:115);
   }
-  open(hit:Match){
+  open(hit:Match,viaEnter=false){
+    if(!viaEnter)this.leaveTab();
     clearTimeout(this.timer);this.pending=hit;
     this.waiting=true;
     this.worker?.postMessage({type:'read',id:hit.id,request:++this.seq});
   }
-  close(){
+  close(keepQuery=false){
+    this.leaveTab();
+    if(!keepQuery)this.query='';
     clearTimeout(this.timer);this.seq++;
-    this.searching=false;this.query='';this.results=[];this.notice='';this.waiting=false;
+    this.searching=false;this.notice='';this.waiting=false;
     this.search?.nativeElement.blur();
   }
   private prepare(reading:Reading,excerpt=false){
@@ -142,6 +167,7 @@ export class MessagePanelComponent implements OnDestroy {
   key(e:KeyboardEvent){
     if(e.key==='/'){this.search?.nativeElement.focus();this.search?.nativeElement.select();}
     else if(!this.reading || this.searching)return;
+    else if(e.key==='Enter' && !this.following)this.project();
     else if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' ')this.move(this.size);
     else if(e.key==='ArrowLeft'||e.key==='PageUp')this.move(-this.size);
     else if(e.key==='ArrowDown')this.move(1);

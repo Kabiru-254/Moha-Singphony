@@ -15,6 +15,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { CustomSongDialog } from './custom-song-dialog';
+import { readKiroho } from './kiroho';
 import { CatalogueService } from './catalogue.service';
 import {
   SongOverride,
@@ -319,27 +320,48 @@ export class SongBrowserComponent implements OnInit, OnDestroy {
       }
     }
   }
+  async chooseKiroho(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.busy || this.catalogue.loading()) return;
+    this.busy = true;
+    this.error = this.notice = '';
+    try {
+      const songs = await readKiroho(file);
+      if (this.destroyed) return;
+      const confirmed = await this.confirmation.ask({
+        title: 'Import Nyimbo Cia Kiroho?',
+        message: 'Import ' + songs.length + ' of 464 hymns into this room? Matching hymn numbers update the original text. Saved keys, local edits and omitted hymns stay unchanged.',
+        action: 'Import hymns',
+      });
+      if (!confirmed || this.destroyed) return;
+      await this.catalogue.importKiroho(songs);
+      this.page.set(1);
+    } catch (error) {
+      this.error = error instanceof Error ? error.message : 'Could not import the book.';
+    } finally { this.busy = false; }
+  }
   async restore() {
     if (!this.detail) return;
     const id = this.detail.songId;
     if (
       !(await this.confirmation.ask({
-        title: 'Use SongLib text?',
+        title: 'Use original text?',
         message:
-          'Replace your local title and lyrics for this song with the current SongLib text? Your performance notes and saved keys will stay.',
-        action: 'Use SongLib text',
+          'Replace your local title and lyrics for this song with the imported text? Your performance notes and saved keys will stay.',
+        action: 'Use original text',
       }))
     )
       return;
     const saved = await this.perform(
       () => this.catalogue.useSource(id),
-      'Following SongLib title and lyrics again.',
+      'Following the original title and lyrics again.',
     );
     if (saved) {
       const song = this.catalogue.songs().find((s) => s.songId === id);
       if (song) {
         this.preview(song);
-        this.notice = 'Following SongLib title and lyrics again.';
+        this.notice = 'Following the original title and lyrics again.';
       }
     }
   }

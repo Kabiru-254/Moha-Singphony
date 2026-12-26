@@ -1,10 +1,53 @@
-import {Component,ElementRef,ViewChild,signal,inject,OnDestroy} from '@angular/core';
+import {Input, OnChanges, Directive, Component, ElementRef, ViewChild, signal, inject, OnDestroy} from '@angular/core';
+import {OUTPUT_BACKGROUNDS, ProjectionOptions, projectionOptions} from './projection-model';
 import {Bible,loadBible,verseRef,Verse,Scripture} from './bible';
 import {ProjectionControlService,projectionShortcut} from './projection-control.service';
 
+// Draw into a separate host: previewing a passage must not publish it
+// or interfere with a live PowerPoint, song or hidden output.
+@Directive({selector:'[biblePreview]',standalone:true})
+export class BiblePreviewDirective implements OnChanges, OnDestroy {
+  @Input({required:true}) biblePreview!: Scripture;
+  @Input({required:true}) previewOptions!: ProjectionOptions;
+  private host = inject(ElementRef<HTMLElement>).nativeElement;
+  private resize?: ResizeObserver;
+  private waiting = false;
+  private rendered = '';
+  ngOnChanges() {
+    const {layout,background} = this.previewOptions;
+    const {verse,line} = this.biblePreview;
+    // The cursor getter creates a fresh frame on each Angular change.
+    // Unrelated desk messages should not trigger a new layout measurement.
+    const key = [layout,background,verse,line].join(':');
+    if (key === this.rendered) return;
+    this.rendered = key;
+    if (!this.host.getClientRects().length && typeof ResizeObserver !== 'undefined') {
+      // The Bible tab can initialise while hidden. Measure fonts only once visible.
+      this.waiting = true;
+      if (!this.resize) {
+        this.resize = new ResizeObserver(() => {
+          if (this.waiting && this.host.getClientRects().length) this.draw();
+        });
+        this.resize.observe(this.host);
+      }
+      return;
+    }
+    this.draw();
+  }
+  private draw() {
+    this.waiting = false;
+    const {layout,background} = this.previewOptions;
+    this.host.style.background = background === 'transparent'
+      ? 'repeating-conic-gradient(#505658 0% 25%, #363c3d 0% 50%) 0 0 / 24px 24px'
+      : OUTPUT_BACKGROUNDS[background];
+    (window as any).musifyScripture(this.host, this.biblePreview, layout, background);
+  }
+  ngOnDestroy() { this.resize?.disconnect(); }
+}
+
 @Component({
   selector:'app-bible-panel',
-  standalone:true,
+  standalone:true, imports:[BiblePreviewDirective],
   template:`
   <section aria-label="King James Bible">
     <div class="bar"><strong>King James Version</strong><small>{{following?'Controlling output':'Private preview'}}</small></div>
@@ -35,18 +78,12 @@ import {ProjectionControlService,projectionShortcut} from './projection-control.
       }
       @if(!searching && cursor; as page){
         <div class="bar">
-          <strong>{{ref(db.verses[page.verse])}}</strong>
+          <strong class="reference">{{page.title}} · KJV</strong>
           <button class="send" [disabled]="!desk.realtime.canSend" (click)="project()">
             {{following?'Project again':'Project'}}
           </button>
         </div>
-        <div class="reading">
-          @for(row of page.lines;track row.id){
-            <div [class.begin]="row.verse">
-              <sup>{{row.verse || ''}}</sup><span>{{plain(row.text)}}</span>
-            </div>
-          }
-        </div>
+        <div class="reading" [biblePreview]="page" [previewOptions]="previewOptions"></div>
         <div class="row move">
           <button (click)="move(-1,false)">← Verse</button>
           <button (click)="move(-1,true)" aria-label="Previous line">↑</button>
@@ -60,7 +97,7 @@ import {ProjectionControlService,projectionShortcut} from './projection-control.
     } @else { <p>Opening the Bible…</p> }
   </section>`,
   styles:[`
-    :host{display:block;min-width:0}
+    :host{display:block;min-width:0}:host([hidden]){display:none}
     section{background:#fff;border:1px solid #dbe2da;border-radius:15px;padding:clamp(12px,1.5vw,22px);display:grid;gap:12px;color:#18362e}
     button,select,input{min-height:42px;border:1px solid #cedbd6;border-radius:8px;background:#fff;color:inherit;font:inherit;padding:8px 12px;min-width:0}
     input{width:100%;font-size:16px;background:#f8faf9}
@@ -75,10 +112,8 @@ import {ProjectionControlService,projectionShortcut} from './projection-control.
     .matches{max-height:32vh;overflow:auto}
     .matches button{display:block;width:100%;text-align:left;border:0;border-radius:0;border-bottom:1px solid #e6ece8;font-weight:400;line-height:1.45}
     .matches strong{display:block;color:#35654f}
-    .reading{padding:16px;background:#f6f7f1;border-radius:10px;font:500 clamp(19px,1.65vw,26px)/1.48 "Musify Inter",Inter,Arial,sans-serif}
-    .reading div{display:grid;grid-template-columns:1.5em 1fr;gap:.55em}
-    .reading .begin:not(:first-child){margin-top:.5em}
-    .reading sup{position:static;font-size:.63em;line-height:2.35;text-align:right;color:#47715f}
+    .reference{font-family:Arial,Helvetica,sans-serif;text-transform:uppercase;letter-spacing:.045em}
+    .reading{width:100%;min-width:0;aspect-ratio:16/9;overflow:hidden;background:#000;border-radius:5px;outline:1px solid #182d261f}
     small{color:#486553}
   `]
 })
@@ -91,7 +126,6 @@ export class BiblePanelComponent implements OnDestroy {
   digits=signal('');
   private timer?:ReturnType<typeof setTimeout>;
   ref=verseRef;
-  plain=(text:string)=>text.replace(/[{}]/g,'');
   results:Verse[]=[];
   limit=40;
   query='';
@@ -101,7 +135,8 @@ export class BiblePanelComponent implements OnDestroy {
   private preview?:Scripture;
   private token?:string;
   private get live(){return this.desk.view.live;}
-  private get layout(){return this.live.projectionOptions?.layout ?? 'full';}
+  get previewOptions(){return projectionOptions(this.live.projectionOptions);}
+  private get layout(){return this.previewOptions.layout;}
   get following(){
     return !!this.live.desk?.bible && !this.live.desk.bible.message && this.desk.owns && this.live.desk?.token===this.token;
   }
@@ -134,9 +169,11 @@ export class BiblePanelComponent implements OnDestroy {
     this.query='';this.book=book;this.chapter=ch;
     this.results=this.library()!.chapter(book,ch);this.limit=40;this.searching=true;
   }
-  clear(){this.searching=false;this.query='';this.results=[];}
+  clear(){this.query='';this.dismiss();}
+  private dismiss(){this.searching=false;this.search?.nativeElement.blur();}
   openFirst(e:Event){
     e.preventDefault();e.stopPropagation();
+    if(!this.searching){this.search?.nativeElement.blur();return;}
     if(this.results[0])this.select(this.results[0]);
   }
   select(v:Verse){
@@ -144,7 +181,7 @@ export class BiblePanelComponent implements OnDestroy {
     this.token=undefined;
     this.syncBook(v);
     this.preview=this.library()!.frame(v.i,0,this.layout);
-    this.clear();this.notice.set('');
+    this.dismiss();this.notice.set('');
     this.search?.nativeElement.blur();
   }
   project(){
@@ -152,7 +189,7 @@ export class BiblePanelComponent implements OnDestroy {
     if(!page || this.searching)return;
     this.cancelJump();
     this.preview=page;
-    this.clear();
+    this.dismiss();
     void this.desk.projectBible(page,true);
     this.token=this.desk.owns?this.live.desk?.token:undefined;
   }
@@ -168,7 +205,7 @@ export class BiblePanelComponent implements OnDestroy {
     const next=this.library()!.move(page,delta,line,this.layout);
     if(next!==page)this.go(next);
   }
-  private cancelJump(){
+  cancelJump(){
     clearTimeout(this.timer);this.digits.set('');this.notice.set('');
   }
   key(e:KeyboardEvent){

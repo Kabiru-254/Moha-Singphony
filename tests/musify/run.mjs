@@ -44,6 +44,8 @@ try {
     'catalogue-regression.ts',
     'projection.ts',
     'cue-lyrics-regression.ts',
+    'update-regression.ts',
+    'overwrite-regression.ts',
   ];
   for (const [i, file] of tests.entries())
     buildSync({

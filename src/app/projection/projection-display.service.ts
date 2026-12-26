@@ -116,6 +116,7 @@ export class ProjectionDisplayService implements OnDestroy {
     // Use the static file both locally and on Hosting: no router rewrite needed.
     const url = new URL('/display.html', location.origin);
     url.searchParams.set('room', this.realtime.room());
+    url.searchParams.set('v', '3');
     if (mode !== 'live') url.searchParams.set(mode, '1');
     return url.toString();
   }

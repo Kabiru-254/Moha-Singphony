@@ -87,13 +87,12 @@ export class Bible {
     if(cached) return cached;
     const v=this.verses[index];
     const rows:string[]=[];
-    // The 1920px canvas reserves a separate number gutter, then a 1660px
-    // reading column. Subtitle mode shares the cursor and has more horizontal room.
+    // The number and first-line indent take space only at a paragraph opening.
     const space=interWidth(' ');
     let width=0, row='', red=false;
     for(const word of v.raw.replace(/[\[\]]/g,'').trim().split(/\s+/)) {
       const size=interWidth(word.replace(/[{}]/g,''));
-      if(row && width+size>1648) {
+      if(row && width+size>(rows.length ? 1690 : 1500)) {
         rows.push(row+(red?'}':''));
         row='';width=0;
       }

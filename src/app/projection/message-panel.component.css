@@ -19,9 +19,8 @@ p{margin:6px 0;line-height:1.55}
 .matches{max-height:45vh;overflow:auto}
 .matches button{display:block;width:100%;text-align:left;line-height:1.5;font-weight:400;border:0;border-bottom:1px solid #e5ede5;border-radius:0;padding-block:13px;overflow-wrap:anywhere}
 .matches span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.reading{background:#f6f7f1;padding:15px 12px;border-radius:10px;font:500 clamp(18px,1.47vw,24px)/1.5 "Musify Inter",Inter,Arial,sans-serif;overflow-wrap:anywhere}
-.reading div{display:grid;grid-template-columns:1.8em 1fr;gap:.45em}
-.reading sup{position:static;text-align:right;color:#48715e;line-height:2.35;font-size:.61em}
+.reading{background:#f6f7f1;padding:16px;border-radius:8px}
+.title strong{font-family:Arial,Helvetica,sans-serif;letter-spacing:.045em;text-transform:uppercase}
 .library{border-top:1px solid #e2e8dc;padding-top:12px}
 details .bar{margin:12px 0}
 summary{color:#365d4c;line-height:1.6}

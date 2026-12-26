@@ -5,7 +5,7 @@
   @if(count && !busy){
     <input type="search" maxlength="300" aria-label="Search The Message" #search autocomplete="off"
       placeholder="630728 24, The Rapture p67, or words…" [value]="query"
-      (input)="find(search.value)" (keydown.enter)="find(search.value,true)" (keydown.escape)="close()">
+      (input)="find(search.value)" (keydown.enter)="enterSearch($event,search.value)" (keydown.escape)="close()">
     <div class="filters">
       @for(f of [['all','All'],['sermons','Sermons'],['cab','Church Age Book']];track f[0]){
         <button [attr.aria-pressed]="scope===f[0]" (click)="scope=f[0];find(query)">{{f[1]}}</button>
@@ -29,21 +29,17 @@
       </div>
     } @else if(reading;as r){
       <div class="bar">
-        <div class="title"><strong>{{r.doc.title}}</strong><small>{{r.reference(size)}}</small></div>
+        <div class="title"><strong>{{r.doc.id}} · {{r.doc.title}}</strong><small>{{r.reference(size).replace(r.doc.id + ' · ', '')}}</small></div>
         <button class="send" [disabled]="!desk.realtime.canSend" (click)="project()">{{following?'Project again':'Project'}}</button>
       </div>
-      <div class="reading">
-        @for(row of r.visible(size); track row;let first=$first){
-          <div><sup>{{first||row.start===0?row.p.number:''}}</sup><span>{{row.p.text.slice(row.start,row.end)}}</span></div>
-        }
-      </div>
+      <div class="reading"><app-reading-preview [frame]="r.frame(size)"/></div>
       <div class="bar moves">
         <button (click)="move(-size)" [disabled]="!r.line">← Back</button>
         <button (click)="move(-1)" [disabled]="!r.line" aria-label="Previous line">↑</button>
         <button (click)="move(1)" [disabled]="r.line+1>=r.rows.length" aria-label="Next line">↓</button>
         <button (click)="move(size)" [disabled]="r.line+size>=r.rows.length">Next →</button>
       </div>
-      <small>← → Screen · ↑ ↓ Line · B Hide / show · / Search</small>
+      <small>Enter to project · ← → Screen · ↑ ↓ Line · B Hide / show</small>
       @if(excerpt){<button (click)="jump(r.paragraph.number)">Preview full text</button>}
       <details>
         <summary>Jump to a paragraph or select an excerpt</summary>

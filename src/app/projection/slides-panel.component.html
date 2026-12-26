@@ -1,30 +1,73 @@
 <section aria-label="PowerPoint slides" [class.dragging]="dragging"
   (dragover)="$event.preventDefault();dragging=true" (dragleave)="dragging=false"
-  (drop)="$event.preventDefault();upload($event.dataTransfer?.files?.[0])">
+  (drop)="$event.preventDefault();open($event.dataTransfer?.files?.[0])">
   <input #file hidden type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
-    (change)="upload(file.files?.[0]);file.value=''">
-  @if(!deck){
-    <div class="empty">
-      <svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M5 7h38M8 8v23h32V8M24 31v10m-8 0 8-5 8 5M17 21l7-7 7 7m-7-7v12"/>
-      </svg>
-      <h2>PowerPoint slides</h2>
-      <p>Drop a .pptx file here, or choose one on this device.</p>
-      <button class="send" [disabled]="loading" (click)="file.click()">Upload PowerPoint</button>
-      <small>Preview privately before projecting.</small>
+    (change)="open(file.files?.[0],replacing);file.value=''">
+  @if (libraryOpen || !deck) {
+    <div class="bar">
+      <h2>Presentations</h2>
+      @if(deck){<button class="replace" (click)="libraryOpen=false">Back to slides</button>}
     </div>
+    <div class="library-tools">
+      @if(saved.length){
+        <input #filterBox type="search" aria-label="Find presentation" autocomplete="off"
+          placeholder="Find a presentation…" [value]="libraryQuery" (input)="libraryQuery=filterBox.value">
+      }
+      <button class="send" [disabled]="loading" (click)="pick()">Upload PowerPoint</button>
+    </div>
+    <small>Saved on this device · {{desk.realtime.room()}}</small>
+    @if(!saved.length && !loading) {
+      <div class="empty">
+        <strong>Drop a .pptx file here</strong>
+        <small>Open privately, then project when ready.</small>
+      </div>
+    } @else {
+      <div class="shelf">
+        @for(row of visibleDecks;track row.id) {
+          <div class="record">
+            <button class="open" [disabled]="loading" (click)="open(row)">
+              @if(row.cover){<img [src]="row.cover" alt="">}
+              <span><strong>{{row.name}}</strong>
+                <small>Slide {{row.last+1}} of {{row.count}} · {{(row.bytes/1048576).toFixed(1)}} MB</small>
+              </span>
+            </button>
+            <button class="more" [disabled]="loading" [attr.aria-label]="'Manage '+row.name"
+              (click)="editing=editing===row?undefined:row;removing=undefined">•••</button>
+            @if(removing===row){
+              <div class="actions">
+                <span>Delete the saved copy?</span>
+                <button (click)="removing=undefined">Cancel</button>
+                <button class="error" (click)="remove(row)">Delete</button>
+              </div>
+            } @else if(editing===row){
+              <div class="actions">
+                <input #name aria-label="Presentation name" [value]="row.name" maxlength="120"
+                  (keydown.enter)="rename(row,name.value)" (keydown.escape)="editing=undefined">
+                <button (click)="rename(row,name.value)">Rename</button>
+                <button [disabled]="loading" (click)="pick(row)">Replace file</button>
+                <button class="error" [disabled]="loading" (click)="removing=row">Delete</button>
+              </div>
+            }
+          </div>
+        } @empty { @if(!loading){<p>No presentations found.</p>} }
+      </div>
+    }
   } @else {
     <div class="bar">
-      <strong class="name">{{deck.name}}</strong>
-      <button class="replace" [disabled]="loading" (click)="file.click()">Change file</button>
+      <strong class="name">{{active?.name || deck.name}}</strong>
+      <button class="replace" [disabled]="loading" (click)="libraryOpen=true;libraryQuery='';closeSearch()">Presentations</button>
     </div>
-    <input #search type="search" [value]="query" autocomplete="off" aria-label="Find a slide"
-      placeholder="Slide number or phrase…" (input)="filter(search.value)"
-      (keydown.enter)="matches.length && choose(matches[0].index)"
-      (keydown.escape)="filter('');search.blur()">
-    @if(query){
-      <div class="bar"><small>{{matches.length}} {{matches.length===1?'match':'matches'}}</small>
-        <button (click)="filter('')">Close search</button>
+    <div class="library-tools">
+      <input #search type="search" [value]="query" autocomplete="off" aria-label="Find a slide"
+        placeholder="Slide number or phrase…" (input)="filter(search.value)"
+        (keydown.enter)="enter($event)" (keydown.escape)="$event.preventDefault();escape()">
+      <button class="replace" (click)="toggleGrid()" [attr.aria-pressed]="grid">{{grid?'List':'Grid'}}</button>
+    </div>
+    @if(indexing){<small role="status">Indexing slide text… Slide numbers are ready.</small>}
+    @if(searching) {
+      <div class="bar">
+        <small>{{matches.length}} {{matches.length===1?'match':'matches'}} · Enter to preview</small>
+        <button class="replace" (click)="closeSearch(true)">Close search</button>
       </div>
     } @else {
       <div class="bar">
@@ -46,20 +89,35 @@
         <button aria-label="Next slide" [class.send]="following" [disabled]="loading || selected+1>=deck.entries.length"
           (click)="move(1)">Next →</button>
       </div>
-      <small>{{hidden ? 'Output hidden. Use Show when ready.' : '← → Navigate · / Search · B Hide or show'}}</small>
+      <small>{{hidden ? 'Output hidden. Use Show when ready.' : (following?'← → Navigate · / Search · B Hide or show':'Enter to project · ← → Preview · / Search')}}</small>
     }
-    <div class="results" #list>
-      @for(page of matches;track page.index){
-        <button [attr.data-page]="page.index" [class.selected]="page.index===selected && !query" [disabled]="loading"
-          (click)="choose(page.index)">
-          <b>{{page.index+1}}</b>
-          <span>{{query ? snippet(page) : page.title}}</span>
-        </button>
-      } @empty {
-        <p>No matching slides. Try a different number or phrase.</p>
-      }
+  }
+  @if(upNext; as live){
+    <div class="next" aria-label="Up next">
+      @if(live.deck.entries[live.index+1]){
+        @if(live.next){<img [src]="live.next" [alt]="'Up next: slide '+(live.index+2)">}
+        <div>
+          <small>UP NEXT</small>
+          <strong>Slide {{live.index+2}}</strong>
+          @if(live.failed){<small>Preview unavailable</small>}
+          @else if(!live.next){<small>Preparing…</small>}
+          @if(live.deck!==deck){<small>{{live.deck.name}}</small>}
+        </div>
+      } @else {<strong>End of presentation</strong>}
     </div>
   }
-  @if(loading){<p role="status">Opening your presentation…</p>}
-  @if(error){<p class="error" role="alert">{{error}}</p>}
+  @if (deck && !libraryOpen){
+    <div class="results" #list [class.grid]="grid">
+      @for(page of matches;track page.index){
+        <button [attr.data-page]="page.index" [class.selected]="page.index===selected && !searching" [disabled]="loading"
+          [attr.aria-label]="'Slide '+(page.index+1)+': '+page.title" (click)="choose(page.index)">
+          @if(grid){<app-slide-thumb [deck]="deck" [index]="page.index"/>}
+          <b>{{page.index+1}}</b>
+          @if(!grid){<span>{{searching ? snippet(page) : page.title}}</span>}
+        </button>
+      } @empty {<p>{{indexing?'Searching…':'No matching slides. Try a different number or phrase.'}}</p>}
+    </div>
+  }
+  @if(loading){<p role="status">{{loadingText}}</p>}
+  @if(error || libraryError){<p class="error" role="alert">{{error || libraryError}}</p>}
 </section>

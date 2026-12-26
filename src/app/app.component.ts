@@ -15,6 +15,7 @@ import { distinctUntilChanged, Subscription } from 'rxjs';
 import { RealtimeSyncService } from './services/realtime-sync.service';
 
 import { SongService } from './services/song.service';
+import { serverNow } from './services/server-clock';
 
 @Component({
   selector: 'app-root',
@@ -163,7 +164,9 @@ export class AppComponent implements OnInit, OnDestroy {
 
     if (
       endingAt === null ||
-      Date.now() < endingAt ||
+      serverNow() < endingAt ||
+      // One device ends the service: the main leader's.
+      !this.realtime.access.primary() ||
       !this.realtime.canSend ||
       this.finishingService
     ) {

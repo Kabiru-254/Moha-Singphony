@@ -54,6 +54,21 @@ export class ProjectionTeamComponent implements OnDestroy {
   ];
   readonly vm$;
   tab:'song'|'bible'|'message'|'slides'='song';
+  bibleOpened=false;
+  switchTab(tab:typeof this.tab){
+    if (this.tab==='slides') this.slidesPanel?.leaveTab();
+    if (this.tab==='message') this.messagePanel?.leaveTab();
+    if (this.tab==='bible') this.bible?.cancelJump();
+    this.tab=tab;
+    if(tab==='bible')this.bibleOpened=true;
+    if(tab==='message')this.messageOpened=true;
+    if(tab==='slides')this.slidesOpened=true;
+    setTimeout(()=>{
+      if(this.tab!==tab)return;
+      const input=(tab==='bible'?this.bible:tab==='message'?this.messagePanel:tab==='slides'?this.slidesPanel:undefined)?.search?.nativeElement;
+      if(input){input.focus({preventScroll:true});input.select();}
+    });
+  }
   slidesOpened=false;
   @ViewChild(SlidesPanelComponent) slidesPanel?:SlidesPanelComponent;
   messageOpened=false;

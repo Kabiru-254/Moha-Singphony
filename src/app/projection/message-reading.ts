@@ -24,7 +24,7 @@ export class Reading {
       let start=-1,last=0,width=0;
       for(const m of p.text.slice(from,to).matchAll(/\S+/g)){
         const pos=from+m.index, w=interWidth(m[0]);
-        if(start>=0 && width+interWidth(' ')+w>1636){
+        if(start>=0 && width+interWidth(' ')+w>(start===0 ? 1500 : 1690)){
           this.rows.push({p,start,end:last});
           start=-1;
         }
@@ -48,8 +48,8 @@ export class Reading {
     return {
       title,verse:this.paragraph.number,line:this.line,
       message:{id,reference:this.reference(size)},
-      lines:this.visible(size).map(({p,start,end},i)=>({
-        id:id+':'+p.number+':'+start,verse:!i||start===0?p.number:0,
+      lines:this.visible(size).map(({p,start,end})=>({
+        id:id+':'+p.number+':'+start,verse:start===0?p.number:0,
         text:p.text.slice(start,end)
       }))
     };

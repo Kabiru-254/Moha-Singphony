@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Musify · Lyrics</title>
-<meta name="musify-display" content="2">
+<title>Musify · Display</title>
+<meta name="musify-display" content="3">
 <style>
 /* Inter Medium Latin, @fontsource/inter 5.2.8. See inter-license.txt. */
 @font-face {
@@ -70,7 +70,7 @@ html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-
   <a id="retry" href="">Retry</a>
 </div>
 <noscript><div id="noscript">Enable JavaScript to display Musify lyrics.</div></noscript>
-<script src="/scripture-screen.js"></script>
+<script src="/scripture-screen.js?ngsw-bypass=1"></script>
 <script>
 // Keep this file independent of Angular and browser-only layout APIs used on the desk.
 (function () {
@@ -107,6 +107,30 @@ html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-
     }
     inner.style.top = Math.max(0, (box.clientHeight - inner.offsetHeight) * (alignBottom ? 1 : .5)) + 'px';
   }
+  function plainReading(f) {
+    var box = el('scripture');
+    box._previous = null;
+    var block = document.createElement('div');
+    block.className = 'copy';
+    block.style.width = '92%';
+    block.style.left = '4%';
+    block.style.top = f.layout === 'subtitles' ? '78%' : '4%';
+    var lines = [];
+    try {
+      var content = JSON.parse(f.text);
+      var rows = content.lines || content;
+      for (var i = 0; i < rows.length; i++) lines.push(rows[i].text || '');
+    } catch (ignored) {}
+    box.textContent = '';
+    box.appendChild(block);
+    block.textContent = (f.title || '') + '\n' + lines.join(' ');
+    var size = width / 24;
+    var maxHeight = height * (f.layout === 'subtitles' ? .19 : .92);
+    do {
+      block.style.fontSize = size + 'px';
+      size *= .92;
+    } while (size > 8 && block.scrollHeight > maxHeight);
+  }
   function draw() {
     if (identify) { show('test', true); el('room').textContent = room; return; }
     // A missing frame means no updated controller has published in this room yet.
@@ -121,10 +145,10 @@ html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-
         var reading = JSON.parse(f.text);
         reading.title = f.title;
         window.musifyScripture(el('scripture'),reading,f.layout,f.background);
-      } catch(e) { el('scripture').textContent = ''; }
+      } catch(e) { plainReading(f); }
     } else if (f.mode === 'bible') {
       try { window.musifyScripture(el('scripture'),{title:f.title,lines:JSON.parse(f.text)},f.layout,f.background); }
-      catch(e) { el('scripture').textContent = ''; }
+      catch(e) { plainReading(f); }
     } else el('scripture')._previous = null;
     var full = lyrics && f.layout !== 'subtitles';
     var idle = f.mode === 'welcome' || f.mode === 'standby';
@@ -258,7 +282,16 @@ html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-
     var feed;
     try { feed = new EventSource(endpoint); } catch (err) { fallback(); return; }
     source = feed;
-    schedule(fallback, 9000);
+    // Keep the live stream, but don't wait for a slow initial SSE handshake.
+    // Ignore a late snapshot if any event has already arrived.
+    var received = false;
+    schedule(function () {
+      if (feed !== source || received) return;
+      get(endpoint, function (data) {
+        if (feed === source && !received) display(data, 'Initial snapshot');
+      }, function () { if (feed === source && !received) fallback(); });
+      schedule(fallback, 3000);
+    }, 350);
     function change(event) {
       if (feed !== source) return;
       var packet;
@@ -276,6 +309,7 @@ html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-
         next[key.slice(1)] = data;
       } else { fallback(); return; }
       clearTimeout(timer);
+      received = true;
       failures = 0;
       display(next, 'Live');
     }
@@ -303,6 +337,9 @@ html,body{margin:0;padding:0;border:0;cursor:none;user-select:none;-webkit-user-
       stream();
     }, function (code) { retry(start, 'Could not load config.json' + (code ? ' (HTTP ' + code + ')' : '')); });
   }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') start();
+  });
   window.addEventListener('online', start);
   window.addEventListener('pageshow', function (e) { if (e.persisted) start(); });
   start();

@@ -164,6 +164,10 @@
             : "Import songbooks"
             }}
           </button>
+          <input #kirohoFile hidden type="file" accept=".json,application/json"
+            (change)="chooseKiroho(kirohoFile)" />
+          <button type="button" [disabled]="busy || checking || !catalogue.ready() || catalogue.loading()"
+            (click)="kirohoFile.click()">Import Nyimbo Cia Kiroho</button>
           <button type="button" class="check-lyrics"
             [disabled]="checking || catalogue.loading() || !catalogue.ready() || !catalogue.songs().length"
             (click)="checkCatalogue()">
@@ -472,7 +476,7 @@
               </button>
               @if (song.book !== customBook.bookId) {
                 <button type="button" [disabled]="busy" (click)="restore()">
-                  Use SongLib text
+                  Use original text
                 </button>
               }
             </details>

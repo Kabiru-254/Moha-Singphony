@@ -238,6 +238,7 @@ export class ProjectionControlService {
   }
   private queue: {
     action: ProjectionAction;
+    order: number;
     id: string;
     queuedAt: number;
     resolve: (ok: boolean) => void;
@@ -270,6 +271,8 @@ export class ProjectionControlService {
         'The song changed. Select a page from the current song.');
       return false;
     }
+    // Display screens change now. The full save follows in the queue.
+    const order = this.realtime.showFirst(action, this.view.live);
     this.busy.set(true);
     this.error.set('');
     const result = new Promise<boolean>((resolve) => {
@@ -279,6 +282,7 @@ export class ProjectionControlService {
           !last.action.take && last.action.token===action.token) this.queue.pop()?.resolve(true);
       this.queue.push({
         action,
+        order,
         id,
         queuedAt: performance.now(),
         resolve,
@@ -297,7 +301,7 @@ export class ProjectionControlService {
           const startedAt = performance.now();
             const queueWaitMs = startedAt - item.queuedAt;
 
-            await this.realtime.project(item.action);
+            await this.realtime.project(item.action, item.order);
 
             const finishedAt = performance.now();
 
@@ -327,6 +331,7 @@ export class ProjectionControlService {
           this.error.set(e instanceof Error ? e.message : 'Projection could not update.');
           item.resolve(false);
           this.queue.splice(0).forEach((entry) => entry.resolve(false));
+          void this.realtime.restoreDisplay();
         }
       }
     } finally { this.draining = false; this.busy.set(false); }

@@ -14,6 +14,7 @@ import { FitDisplayDirective } from '../../shared/directives/fit-display.directi
 import {
   projectionProgress,
 } from '../../projection/projection-model';
+import { serverNow } from '../../services/server-clock';
 @Component({
   selector: 'app-musicians',
   standalone: true,
@@ -106,7 +107,7 @@ export class MusiciansComponent implements OnInit, OnDestroy {
     this.timer = setInterval(() => {
       const end = this.songs.endingAt$.value;
       this.remaining =
-        end === null ? null : Math.max(0, Math.ceil((end - Date.now()) / 1000));
+        end === null ? null : Math.max(0, Math.ceil((end - serverNow()) / 1000));
     }, 250);
   }
   ngOnDestroy(): void {

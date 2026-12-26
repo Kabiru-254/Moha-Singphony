@@ -17,6 +17,7 @@ import {
   Song,
   SongStep,
 } from './message.service';
+import { serverNow } from './server-clock';
 
 export const MUSICAL_KEYS = [
   'C',
@@ -256,6 +257,10 @@ export class SongService {
         stepInstruction: '',
       },
     );
+  }
+
+  get setlists(): Record<string, Setlist> {
+    return this.setlistsSubject.value;
   }
 
   setSetlistsFromRemote(remoteMap: Record<string, Setlist>): void {
@@ -1019,7 +1024,7 @@ export class SongService {
       return;
     }
 
-    this.endingAt$.next(Date.now() + seconds * 1000);
+    this.endingAt$.next(serverNow() + seconds * 1000);
     this.liveLocal$.next();
   }
 

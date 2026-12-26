@@ -6,10 +6,10 @@
     aria-label="Projection controls"
     >
     <nav class="source-nav" aria-label="Prepare content">
-      <button [attr.aria-pressed]="tab==='song'" (click)="tab='song'">Songs</button>
-      <button [attr.aria-pressed]="tab==='bible'" (click)="tab='bible'">Bible</button>
-      <button [attr.aria-pressed]="tab==='message'" (click)="messageOpened=true;tab='message'">The Message</button>
-      <button [attr.aria-pressed]="tab==='slides'" (click)="slidesOpened=true;tab='slides'">Slides</button>
+      <button [attr.aria-pressed]="tab==='song'" (click)="switchTab('song')">Songs</button>
+      <button [attr.aria-pressed]="tab==='bible'" (click)="switchTab('bible')">Bible</button>
+      <button [attr.aria-pressed]="tab==='message'" (click)="switchTab('message')">The Message</button>
+      <button [attr.aria-pressed]="tab==='slides'" (click)="switchTab('slides')">Slides</button>
       @if(view.live.desk && !control.owns){<small>Another operator is live. Project to take control.</small>}
     </nav>
     @if(tab==='song'){
@@ -329,14 +329,16 @@
             }
           </section>
           @if(slidesOpened){
-            <app-slides-panel [hidden]="tab!=='slides'"></app-slides-panel>
+            @for(room of [realtime.room()];track room){
+              <app-slides-panel [hidden]="tab!=='slides'"></app-slides-panel>
+            }
           }
           @if(messageOpened){
             <app-message-panel [hidden]="tab!=='message'"></app-message-panel>
           }
-          @if(tab==='bible'){
-            <app-bible-panel></app-bible-panel>
-          } @else if(tab==='song'){
+          @if(bibleOpened){
+            <app-bible-panel [hidden]="tab!=='bible'"></app-bible-panel>
+          } @if(tab==='song'){
           <section class="slide-list"  aria-label="Projection slides">
             @if (!vm.slides.length) {
               <p>

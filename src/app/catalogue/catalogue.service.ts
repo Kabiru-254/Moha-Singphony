@@ -21,13 +21,21 @@ import {
   parseLyrics,
 } from './catalogue-model';
 
+import { KIROHO, reservedForKiroho } from './kiroho';
+
 @Injectable({ providedIn: 'root' })
 export class CatalogueService {
   readonly source = signal<Record<string, CatalogueSong>>({});
   readonly books = signal<CatalogueBook[]>([]);
   private readonly custom = signal<Record<string, CatalogueSong>>({});
+  private readonly hasKiroho = computed(() =>
+    Object.values(this.source()).some(song => song?.book === KIROHO.bookId),
+  );
+  private readonly searchableBooks = computed(() =>
+    this.hasKiroho() ? [...this.books(), KIROHO] : this.books(),
+  );
   readonly availableBooks = computed(() =>
-    Object.keys(this.custom()).length ? [CUSTOM_BOOK, ...this.books()] : this.books(),
+    Object.keys(this.custom()).length ? [CUSTOM_BOOK, ...this.searchableBooks()] : this.searchableBooks(),
   );
   readonly overrides = signal<Record<string, SongOverride>>({});
   readonly leaders = signal<Record<string, LeaderProfile>>({});
@@ -306,6 +314,33 @@ export class CatalogueService {
       }),
     );
   }
+  async importKiroho(songs: CatalogueSong[]): Promise<void> {
+    if (this.loading()) throw new Error('Wait for the current import to finish.');
+    this.requireWrite();
+    const changes: Record<string, CatalogueSong> = {};
+    for (const song of songs) {
+      const current = this.source()[song.songId];
+      if (song.book !== KIROHO.bookId || !reservedForKiroho(song.songId) ||
+          (current && (current.book !== song.book || current.songNo !== song.songNo)))
+        throw new Error('Unexpected song ID for hymn ' + song.songNo + '.');
+      if (!current || current.title !== song.title || current.lyrics !== song.lyrics)
+        changes['source/' + song.songId] = song;
+    }
+    this.loading.set(true);
+    this.error.set('');
+    this.progress.set('Saving Nyimbo Cia Kiroho…');
+    try {
+      const count = Object.keys(changes).length;
+      if (count) await this.track(update(ref(this.db!, this.path), changes));
+      this.toggleBook(KIROHO.bookId, true);
+      this.progress.set('Nyimbo Cia Kiroho · ' + songs.length + ' checked · ' + count + ' updated');
+    } catch (error) {
+      this.progress.set('');
+      throw error;
+    } finally {
+      this.loading.set(false);
+    }
+  }
   async refresh(): Promise<void> {
     if (this.loading()) return;
     this.loading.set(true);
@@ -345,6 +380,8 @@ export class CatalogueService {
             );
           for (const raw of payload.data) {
             const song = readSourceSong(raw);
+            if (reservedForKiroho(song.songId) || song.book === KIROHO.bookId)
+              throw new Error('SongLib returned an ID reserved for Nyimbo Cia Kiroho.');
             if (song.book !== book.bookId)
               throw new Error('Unexpected songbook in response.');
             imported[song.songId] = song;
@@ -438,12 +475,12 @@ export class CatalogueService {
     const ids = [
       ...new Set([
         ...CORE_BOOKS,
-        ...this.books().map((book) => book.bookId),
+        ...this.searchableBooks().map((book) => book.bookId),
       ]),
     ];
 
     return (
-      this.books().length > 0 &&
+      this.searchableBooks().length > 0 &&
       ids.every((id) => this.enabledBooks().includes(id))
     );
   });
@@ -454,7 +491,7 @@ export class CatalogueService {
       : [
         ...new Set([
           ...CORE_BOOKS,
-          ...this.books().map((book) => book.bookId),
+          ...this.searchableBooks().map((book) => book.bookId),
         ]),
       ];
 

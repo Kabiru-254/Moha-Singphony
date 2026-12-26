@@ -16,6 +16,7 @@ import {
   getDatabase,
   onValue,
   ref,
+  set,
   update,
   runTransaction,
   serverTimestamp,
@@ -27,6 +28,8 @@ import {
 } from '../projection/projection-diagnostics';
 
 import { Message, MessageService } from './message.service';
+import { changedLiveFields, mergeUpdates } from './live-changes';
+import { setServerOffset, toLocalTime, toServerTime } from './server-clock';
 
 import { Setlist, SongService } from './song.service';
 
@@ -133,6 +136,14 @@ export class RealtimeSyncService {
   private scheduled = false;
 
   private knownLists: Record<string, Setlist> = {};
+  // The same setlists as this device holds them. SongService replaces only the
+  // setlist being edited, so an unchanged object is an unchanged setlist.
+  private localLists: Record<string, Setlist> = {};
+
+  // What a live edit is compared with, so it sends only what changed.
+  private liveBase: LiveServiceSnapshot | null = null;
+  private storedLive: any = null;
+  private applyingOwnWrite = false;
 
   private readonly pendingWrites = new Set<Promise<void>>();
 
@@ -258,6 +269,7 @@ export class RealtimeSyncService {
 
         this.serverTimeOffset =
           Number.isFinite(offset) ? offset : 0;
+        setServerOffset(offset);
       },
     );
 
@@ -314,12 +326,13 @@ export class RealtimeSyncService {
       const receivedAt = performance.now();
       const initialSnapshot = !this.liveLoaded;
 
-      if (
-        initialSnapshot ||
-        value?._originId !== this.clientId ||
-        !!value?._projectionRevision
-      ) {
+      this.storedLive = value ?? null;
+
+      // This device already shows its own edit. Everything else counts, even
+      // when it arrives merged with an edit that is still being saved.
+      if (!this.applyingOwnWrite) {
         this.songs.ingestLive(value || null);
+        this.liveBase = this.songs.snapshot();
       }
 
       this.receiveProjectionCues(
@@ -357,6 +370,7 @@ export class RealtimeSyncService {
       ) {
         this.knownLists = next;
         this.songs.setSetlistsFromRemote(next);
+        this.localLists = this.songs.setlists;
       }
 
       this.setlistsReady.set(true);
@@ -404,10 +418,22 @@ export class RealtimeSyncService {
 
             const sentByThisDevice = message.originId === this.clientId;
 
-            const stillVisible = (message.expiresAt || 0) > Date.now();
+            // Cues travel in server time. Convert to this device's clock,
+            // which the cue screens already use for display.
+            const now = Date.now();
+            const expiresAt = Math.min(
+              now + 4000,
+              toLocalTime(message.expiresAt || 0),
+            );
 
-            if (!sentByThisDevice && stillVisible) {
-              this.messages.receiveExternalMessage(message);
+            if (!sentByThisDevice && expiresAt > now) {
+              this.messages.receiveExternalMessage({
+                ...message,
+                timestamp: new Date(
+                  toLocalTime(new Date(message.timestamp).getTime()),
+                ),
+                expiresAt,
+              });
             }
           }
 
@@ -461,21 +487,19 @@ export class RealtimeSyncService {
     );
     this.songs.setlistsLocal$.subscribe((map) => {
       const ids = new Set([
-        ...Object.keys(this.knownLists),
+        ...Object.keys(this.localLists),
         ...Object.keys(map),
       ]);
 
-      // Write only changed setlists instead of replacing
-      // the entire collection on every edit.
+      // Write only the edited setlist. Comparing saved text would not work:
+      // Firebase drops empty lists, so untouched setlists would look changed.
       for (const id of ids) {
-        const nextValue = JSON.stringify(map[id]);
-        const previousValue = JSON.stringify(this.knownLists[id]);
-
-        if (nextValue !== previousValue) {
+        if (map[id] !== this.localLists[id]) {
           this.queue(`setlists/${id}`, map[id] ?? null);
         }
       }
 
+      this.localLists = map;
       this.knownLists = structuredClone(map);
     });
 
@@ -504,6 +528,9 @@ export class RealtimeSyncService {
         ...message,
         ...(this.access.leading() && this.access.me() ? { leaderName: this.access.me()!.name } : {}),
         originId: this.clientId,
+        // Every device compares these against Firebase server time.
+        timestamp: new Date(toServerTime(message.timestamp.getTime())),
+        expiresAt: toServerTime(message.expiresAt ?? Date.now() + 4000),
       });
     });
   }
@@ -540,6 +567,9 @@ export class RealtimeSyncService {
       }),
     );
 
+    // Set when an edit to the current song leaves the rest of it alone.
+    let editedPlaybackId: string | null = null;
+
     if (
       data['live'] &&
       typeof data['live'] === 'object'
@@ -550,16 +580,33 @@ export class RealtimeSyncService {
       if (live.ended) {
         data['live'] = fields;
       } else {
-        // A leader edit must not write back an obsolete scripture cursor or owner.
+        // A leader edit must not write back an obsolete slide, scripture
+        // cursor or owner. Changing the song replaces the whole live state.
         delete data['live'];
-        for (const [name, value] of Object.entries(fields)) {
+        const base = this.liveBase;
+        const sameSong = !!base && !!this.storedLive && !base.ended &&
+          (base.current.playbackId || '') === (live.current.playbackId || '');
+        const changes = sameSong
+          ? changedLiveFields(
+            {...base, bandDisplay: bandDisplay(base), publicDisplay: displayFrame(base)},
+            fields,
+            this.storedLive,
+          )
+          : fields;
+        if (sameSong && Object.keys(changes).some((name) => name.startsWith('current/')))
+          editedPlaybackId = live.current.playbackId || '';
+        for (const [name, value] of Object.entries(changes)) {
           if (name === 'desk' || name === 'projectionOptions' || name === 'projectionHidden') continue;
           if (name === 'publicDisplay' && (live.desk?.bible || live.desk?.deck)) continue;
           data['live/' + name] = value;
         }
-        data['live/_projectionRevision'] = null;
-        data['live/_projectionCue'] = null;
+        data['live/_originId'] = this.clientId;
+        if (!sameSong) {
+          data['live/_projectionRevision'] = null;
+          data['live/_projectionCue'] = null;
+        }
       }
+      this.liveBase = this.songs.snapshot();
     }
 
     const affectsLiveState = Object.keys(data).some(
@@ -574,11 +621,24 @@ export class RealtimeSyncService {
 
     this.pending.update((count) => count + 1);
 
-    const write = update(
-      ref(this.db, this.path),
-      data,
-    )
+    // Firebase calls the live listener during update().
+    this.applyingOwnWrite = true;
+    let saving: Promise<void>;
+    try {
+      saving = update(ref(this.db, this.path), data);
+    } finally {
+      this.applyingOwnWrite = false;
+    }
+
+    const write = saving
       .then(() => {
+        if (
+          editedPlaybackId !== null &&
+          this.storedLive?.current &&
+          (this.storedLive.current.playbackId || '') !== editedPlaybackId
+        ) {
+          void this.settleSongChange(editedPlaybackId);
+        }
         this.zone.run(() => {
           if (!this.failed()) {
             this.error.set('');
@@ -586,10 +646,7 @@ export class RealtimeSyncService {
         });
       })
       .catch((error) => {
-        this.failedUpdates = {
-          ...this.failedUpdates,
-          ...data,
-        };
+        this.failedUpdates = mergeUpdates(this.failedUpdates, data);
 
         this.zone.run(() => {
           this.failed.set(true);
@@ -620,11 +677,164 @@ export class RealtimeSyncService {
     void write.catch(() => {});
   }
 
+  /**
+   * Someone moved to another song while this device was still changing the key
+   * or direction of the previous one. The new song stays, so give it back its
+   * own key and direction. The edit itself is safe in the setlist.
+   */
+  private async settleSongChange(editedPlaybackId: string): Promise<void> {
+    await this.retryInterrupted(() =>
+      runTransaction(
+        ref(this.db!, `${this.path}/live`),
+        (live) => {
+          if (!live) return null;
+          const current = live.current;
+          const entry = (live.setlist?.songs ?? []).find(
+            (song: any) => song.entryId === current?.song?.entryId,
+          );
+          if (!entry || (current.playbackId || '') === editedPlaybackId) return;
+
+          const step = entry.steps?.find(
+            (item: any) => item.id === current.projection?.stepId,
+          );
+          const next = {
+            ...live,
+            appliedSteps: null,
+            current: {
+              ...current,
+              currentKey: entry.liveKey,
+              song: { ...current.song, liveKey: entry.liveKey, keys: [entry.liveKey] },
+              activeStepId: step?.id ?? null,
+              stepInstruction: current.isPrayer
+                ? current.stepInstruction ?? ''
+                : step?.instruction ?? '',
+            },
+          };
+          return JSON.parse(JSON.stringify({ ...next, bandDisplay: bandDisplay(next) }));
+        },
+        { applyLocally: false },
+      ),
+    ).catch(() => {
+      // The next song or key change corrects it.
+    });
+  }
+
   // --------------------------------------------------
   // Explicit saving and retry
   // --------------------------------------------------
 
-  async project(action: ProjectionAction): Promise<void> {
+  // The latest slide picture sent ahead of its full save.
+  private displayOrder = 0;
+  private savedOrder = 0;
+  private fastFrame: { order: number; frame: unknown } | null = null;
+  private sendingFrame = false;
+
+  /**
+   * Show a slide on the display screens now. project() saves the full state
+   * behind it. Returns the position of this action, which project() needs to
+   * keep an older save from replacing a newer slide.
+   */
+  showFirst(action: ProjectionAction, live: LiveServiceSnapshot): number {
+    const order = ++this.displayOrder;
+    const desk = this.songs.snapshot().desk;
+
+    // Only the desk that Firebase already confirmed as the operator may skip
+    // ahead. Taking control and changing songs wait for the full save.
+    if (
+      this.canSend &&
+      !action.take &&
+      ['slide', 'scripture', 'deck', 'blank'].includes(action.kind) &&
+      !!desk?.owner &&
+      desk.owner === action.actor &&
+      desk.token === action.token
+    ) {
+      this.fastFrame = {
+        order,
+        frame: JSON.parse(JSON.stringify(displayFrame(live))),
+      };
+      void this.sendFastFrames();
+    }
+
+    return order;
+  }
+
+  // One at a time. During rapid taps only the newest waiting slide is sent.
+  private async sendFastFrames(): Promise<void> {
+    if (this.sendingFrame || !this.db) return;
+    this.sendingFrame = true;
+    let sent = 0;
+
+    try {
+      while (
+        this.fastFrame &&
+        this.fastFrame.order > Math.max(sent, this.savedOrder)
+      ) {
+        const next = this.fastFrame;
+        sent = next.order;
+        await set(
+          ref(this.db, `${this.path}/live/publicDisplay`),
+          next.frame,
+        );
+      }
+    } catch {
+      // The full save carries the same slide and reports any problem.
+    } finally {
+      this.sendingFrame = false;
+    }
+  }
+
+  /** After a failed save, put the last saved slide back on the screens. */
+  async restoreDisplay(): Promise<void> {
+    if (!this.fastFrame || !this.db) return;
+    this.fastFrame = null;
+
+    const write = this.retryInterrupted(() =>
+      runTransaction(
+        ref(this.db!, `${this.path}/live`),
+        (live) => {
+          // A newer tap now decides what the screens show.
+          if (!live || this.fastFrame) return live ? undefined : null;
+          const saved = new SongService(new MessageService());
+          saved.ingestLive(live);
+          return JSON.parse(JSON.stringify({
+            ...live,
+            publicDisplay: displayFrame(saved.snapshot()),
+          }));
+        },
+        { applyLocally: false },
+      ),
+    ).then(() => {}, () => {
+      // The operator already sees the original error.
+    });
+
+    this.pending.update((count) => count + 1);
+    this.pendingWrites.add(write);
+    await write;
+    this.pendingWrites.delete(write);
+    this.pending.update((count) => count - 1);
+  }
+
+  // Firebase cancels an unsaved transaction when a write lands inside its
+  // path, or when the connection drops. Nothing was saved, so start it again.
+  private async retryInterrupted<T>(
+    start: () => Promise<T>,
+    reasons = ['set', 'disconnect'],
+  ): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await start();
+      } catch (error) {
+        if (attempt >= 20 || !reasons.includes(this.errorMessage(error))) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  async project(
+    action: ProjectionAction,
+    order = ++this.displayOrder,
+  ): Promise<void> {
     if (!this.db || !this.canSend) {
       throw new Error('Wait for the service connection.');
     }
@@ -669,7 +879,10 @@ export class RealtimeSyncService {
           _projectionRevision: revision,
           // The TV frame commits with the slide, including transaction retries.
           bandDisplay: bandDisplay(live, messages, serverTimestamp()),
-          publicDisplay: displayFrame(live),
+          // A newer slide may already be on screen: keep it.
+          publicDisplay: this.fastFrame && this.fastFrame.order > order
+            ? this.fastFrame.frame
+            : displayFrame(live),
 
           // State and cues commit together.
           // No second message write is required.
@@ -711,7 +924,7 @@ export class RealtimeSyncService {
         (action.kind === 'select-song' && !action.playbackId);
 
       if (canUsePerformance) {
-        const result = await traceProjectionTransaction(
+        const result = await this.retryInterrupted(() => traceProjectionTransaction(
           revision,
           'live-transaction',
           ref(this.db!, `${this.path}/live`),
@@ -744,7 +957,7 @@ export class RealtimeSyncService {
             );
           },
           { applyLocally: false },
-        );
+        ), ['set']);
 
         const value = result.snapshot.val();
 
@@ -764,7 +977,7 @@ export class RealtimeSyncService {
         keyChanges = [];
         changedSetlistId = '';
 
-        const result = await traceProjectionTransaction(
+        const result = await this.retryInterrupted(() => traceProjectionTransaction(
           revision,
           'room-transaction',
           ref(this.db!, this.path),
@@ -788,7 +1001,7 @@ export class RealtimeSyncService {
             };
           },
           { applyLocally: false },
-        );
+        ), ['set']);
 
         const value = result.snapshot.val();
 
@@ -803,6 +1016,9 @@ export class RealtimeSyncService {
           );
         }
       }
+
+      this.savedOrder = Math.max(this.savedOrder, order);
+      if (this.fastFrame && this.fastFrame.order <= order) this.fastFrame = null;
 
       // The live listener applies committed state and cues.
       // Do not reapply the transaction result here: a newer
@@ -843,10 +1059,7 @@ export class RealtimeSyncService {
   async retry(): Promise<void> {
     if (!this.connected()) return;
 
-    this.updates = {
-      ...this.failedUpdates,
-      ...this.updates,
-    };
+    this.updates = mergeUpdates(this.failedUpdates, this.updates);
 
     this.failedUpdates = {};
 

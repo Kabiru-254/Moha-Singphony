@@ -22,6 +22,7 @@ import { BreakpointObserver } from '@angular/cdk/layout';
 import { inject } from '@angular/core';
 
 import { RealtimeSyncService } from '../../services/realtime-sync.service';
+import { serverNow } from '../../services/server-clock';
 
 import {
   MUSICAL_KEYS,
@@ -489,7 +490,7 @@ export class SongleaderComponent implements OnInit, OnDestroy {
     this.remaining =
       endingAt === null
         ? null
-        : Math.max(0, Math.ceil((endingAt - Date.now()) / 1000));
+        : Math.max(0, Math.ceil((endingAt - serverNow()) / 1000));
   }
 
   toggleRecipient(role: RecipientRole): void {
