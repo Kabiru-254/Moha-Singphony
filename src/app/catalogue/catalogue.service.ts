@@ -22,6 +22,8 @@ import {
 } from './catalogue-model';
 
 import { KIROHO, reservedForKiroho } from './kiroho';
+import { StoredBook, libraryCatalogueBook, reservedForLibrary } from './songbook-library';
+import { readStoredBooks } from './songbook-store';
 
 @Injectable({ providedIn: 'root' })
 export class CatalogueService {
@@ -31,9 +33,14 @@ export class CatalogueService {
   private readonly hasKiroho = computed(() =>
     Object.values(this.source()).some(song => song?.book === KIROHO.bookId),
   );
-  private readonly searchableBooks = computed(() =>
-    this.hasKiroho() ? [...this.books(), KIROHO] : this.books(),
-  );
+  // Songbooks downloaded to this device. Never written to the room database.
+  readonly library = signal<StoredBook[]>([]);
+  private libraryLoad?: Promise<void>;
+  readonly searchableBooks = computed(() => [
+    ...this.books(),
+    ...(this.hasKiroho() ? [KIROHO] : []),
+    ...this.library().map(book => libraryCatalogueBook(book.info)),
+  ]);
   readonly availableBooks = computed(() =>
     Object.keys(this.custom()).length ? [CUSTOM_BOOK, ...this.searchableBooks()] : this.searchableBooks(),
   );
@@ -47,7 +54,8 @@ export class CatalogueService {
     () => this.leaders()[this.selectedLeader()] ?? null,
   );
   readonly songs = computed(() =>
-    [...Object.values(this.source()), ...Object.values(this.custom())]
+    [...Object.values(this.source()), ...Object.values(this.custom()),
+      ...this.library().flatMap(book => book.songs)]
       .filter(Boolean)
       .map((s) => effectiveSong(s, this.overrides()[s.songId])),
   );
@@ -114,6 +122,7 @@ export class CatalogueService {
 
   start(): void {
     this.requested = true;
+    void this.loadLibrary();
     if (!this.db || this.listening) return;
     this.listening = true;
     this.startLeaders();
@@ -163,6 +172,21 @@ export class CatalogueService {
       if (JSON.stringify(this.overrides()) !== JSON.stringify(data || {})) this.overrides.set(data || {});
     });
     listen('keys', (data) => this.keys.set(data || {}));
+  }
+  // Read the downloaded books once. Room songs still work if storage is blocked.
+  loadLibrary(): Promise<void> {
+    return this.libraryLoad ??= readStoredBooks().then(
+      books => { if (books.length) this.library.set(books); },
+      () => undefined,
+    );
+  }
+  addLibraryBook(book: StoredBook): void {
+    this.library.update(books => [...books.filter(b => b.info.key !== book.info.key), book]);
+    this.toggleBook(libraryCatalogueBook(book.info).bookId, true);
+  }
+  removeLibraryBook(key: string, bookId: number): void {
+    this.library.update(books => books.filter(b => b.info.key !== key));
+    this.toggleBook(bookId, false);
   }
   chooseLeader(id: string): void {
     if (this.lockedLeader() || (id && !this.leaders()[id])) return;
@@ -285,7 +309,8 @@ export class CatalogueService {
     patch: Partial<SongOverride>,
   ): Promise<void> {
     this.requireWrite();
-    const source = this.custom()[songId] ?? this.source()[songId];
+    const source = this.custom()[songId] ?? this.source()[songId] ??
+      this.library().flatMap(book => book.songs).find(song => song.songId === songId);
     if (!source) throw new Error('Song no longer available.');
     if (source.book === CUSTOM_BOOK.bookId && patch.lyrics !== undefined &&
         (patch.lyrics.length > 50000 || !parseLyrics(patch.lyrics).some(b => b.text.trim()))) {
@@ -382,6 +407,8 @@ export class CatalogueService {
             const song = readSourceSong(raw);
             if (reservedForKiroho(song.songId) || song.book === KIROHO.bookId)
               throw new Error('SongLib returned an ID reserved for Nyimbo Cia Kiroho.');
+            if (reservedForLibrary(song.songId))
+              throw new Error('SongLib returned an ID reserved for the songbook library.');
             if (song.book !== book.bookId)
               throw new Error('Unexpected songbook in response.');
             imported[song.songId] = song;

@@ -44,6 +44,7 @@ try {
     'catalogue-regression.ts',
     'projection.ts',
     'cue-lyrics-regression.ts',
+    'songbook-library-regression.ts',
     'update-regression.ts',
     'overwrite-regression.ts',
   ];

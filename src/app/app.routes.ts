@@ -1,11 +1,5 @@
 import { Routes } from '@angular/router';
 import { RoleSelectionComponent } from './pages/role-selection/role-selection.component';
-import { SongleaderComponent } from './pages/songleader/songleader.component';
-import { SonglistCreationComponent } from './pages/songlist-creation/songlist-creation.component';
-import { MusiciansComponent } from './pages/musicians/musicians.component';
-import { PianistComponent } from './pages/pianist/pianist.component';
-import { SoundTeamComponent } from './pages/sound-team/sound-team.component';
-import { DeaconXComponent } from './pages/deacon-x/deacon-x.component';
 
 export const routes: Routes = [
   {
@@ -29,12 +23,54 @@ export const routes: Routes = [
   },
   { path: '', redirectTo: 'role-selection', pathMatch: 'full' },
   { path: 'role-selection', component: RoleSelectionComponent },
-  { path: 'song-leader', component: SongleaderComponent },
-  { path: 'song-list-creation', component: SonglistCreationComponent },
-  { path: 'musician', component: MusiciansComponent },
-  { path: 'pianist', component: PianistComponent },
-  { path: 'sound-team', component: SoundTeamComponent },
-  { path: 'deacon', component: DeaconXComponent },
+  {
+    path: 'song-leader',
+    data: { preload: true },
+    loadComponent: () =>
+      import('./pages/songleader/songleader.component').then(
+        (m) => m.SongleaderComponent,
+      ),
+  },
+  {
+    path: 'song-list-creation',
+    data: { preload: true },
+    loadComponent: () =>
+      import('./pages/songlist-creation/songlist-creation.component').then(
+        (m) => m.SonglistCreationComponent,
+      ),
+  },
+  {
+    path: 'musician',
+    data: { preload: true },
+    loadComponent: () =>
+      import('./pages/musicians/musicians.component').then(
+        (m) => m.MusiciansComponent,
+      ),
+  },
+  {
+    path: 'pianist',
+    data: { preload: true },
+    loadComponent: () =>
+      import('./pages/pianist/pianist.component').then(
+        (m) => m.PianistComponent,
+      ),
+  },
+  {
+    path: 'sound-team',
+    data: { preload: true },
+    loadComponent: () =>
+      import('./pages/sound-team/sound-team.component').then(
+        (m) => m.SoundTeamComponent,
+      ),
+  },
+  {
+    path: 'deacon',
+    data: { preload: true },
+    loadComponent: () =>
+      import('./pages/deacon-x/deacon-x.component').then(
+        (m) => m.DeaconXComponent,
+      ),
+  },
   {
     path: 'interpreter',
     loadComponent: () =>

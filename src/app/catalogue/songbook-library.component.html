@@ -1,0 +1,79 @@
+<details class="library">
+  <summary>
+    Songbook library
+    @if (downloadedSongs()) {
+      <small>{{ downloadedSongs() | number }} songs on this device</small>
+    }
+  </summary>
+  <p>Download the books you use. They stay on this device and work offline.</p>
+  @if (manySongs()) {
+    <p class="note" role="status">
+      You have a lot of songs on this device. If search feels slow, remove books you don't use.
+    </p>
+  }
+  <input
+    type="search"
+    aria-label="Find a songbook"
+    placeholder="Book, church or language…"
+    autocomplete="off"
+    [value]="filter()"
+    (input)="filter.set($any($event.target).value)"
+    />
+
+  @if (library.listState() === 'loading') {
+    <p role="status">Loading songbooks…</p>
+  }
+  @if (library.listState() === 'offline') {
+    <p class="note" role="status">
+      Could not load the full list. Downloaded books still work.
+      <button type="button" (click)="library.loadList()">Try again</button>
+    </p>
+  }
+
+  @for (group of groups(); track group.name) {
+    <h3>{{ group.name }}</h3>
+    <ul>
+      @for (row of group.rows; track row.info.key) {
+        <li>
+          <span class="about">
+            <strong>{{ row.info.title }}</strong>
+            <small>
+              {{ row.info.language }}@if (row.info.subTitle) { · {{ row.info.subTitle }}}
+            </small>
+            <small>{{ row.info.songs | number }} songs · {{ size(row.info.bytes) }}</small>
+            @if (library.errors()[row.info.key]; as problem) {
+              <small class="problem" role="alert">{{ problem }}</small>
+            }
+          </span>
+          @if (library.busyKeys().has(row.info.key)) {
+            <span class="working" role="status">Working…</span>
+          } @else {
+            @if (row.state !== 'downloaded') {
+              <button
+                type="button"
+                class="get"
+                [attr.aria-label]="(row.state === 'update' ? 'Update ' : 'Download ') + row.info.title"
+                (click)="library.download(row.info)"
+                >
+                {{ row.state === 'update' ? 'Update' : 'Download' }}
+              </button>
+            }
+            @if (row.state !== 'available') {
+              <button
+                type="button"
+                [attr.aria-label]="'Remove ' + row.info.title"
+                (click)="remove(row.info)"
+                >
+                Remove
+              </button>
+            }
+          }
+        </li>
+      }
+    </ul>
+  } @empty {
+    @if (library.listState() === 'ready') {
+      <p>No songbook matches that.</p>
+    }
+  }
+</details>

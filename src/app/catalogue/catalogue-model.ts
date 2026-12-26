@@ -11,6 +11,8 @@ export interface CatalogueSong {
   alias: string;
   lyrics: string;
   sourceUpdated?: string;
+  // Author or copyright line, for library songbooks that supply one.
+  credit?: string;
 }
 export interface LyricBlock {
   id: string;

@@ -78,7 +78,7 @@
         role="switch"
         aria-label="Search all songbooks"
         [checked]="catalogue.allBooksEnabled()"
-        [disabled]="!catalogue.books().length"
+        [disabled]="!catalogue.searchableBooks().length"
         (change)="catalogue.toggleAllBooks(); page.set(1)"
         />
 
@@ -183,6 +183,7 @@
               {{ catalogue.progress() }}
             </p>
           }
+          <app-songbook-library></app-songbook-library>
         </div>
       }
     </div>
@@ -368,6 +369,9 @@
                   <h3>{{ block.label }}</h3>
                   <p>{{ block.text }}</p>
                 </section>
+              }
+              @if (song.credit) {
+                <small>{{ song.credit }}</small>
               }
             </div>
           </ng-template>

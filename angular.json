@@ -31,7 +31,12 @@
               "@angular/material/prebuilt-themes/rose-red.css",
               "src/styles.css"
             ],
-            "scripts": []
+            "scripts": [],
+            "allowedCommonJsDependencies": [
+              "dijkstrajs",
+              "jszip",
+              "qrcode"
+            ]
           },
           "configurations": {
             "production": {

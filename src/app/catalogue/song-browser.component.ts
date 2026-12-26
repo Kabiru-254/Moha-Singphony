@@ -29,6 +29,7 @@ import { checkLyrics, catalogueEntry, LyricCheck } from './lyric-check';
 import { MUSICAL_KEYS } from '../services/song.service';
 import { ConfirmationService } from '../shared/confirmation/confirmation.service';
 import { LeaderProfileComponent } from './leader-profile.component';
+import { SongbookLibraryComponent } from './songbook-library.component';
 
 export interface SongSelection {
   song: Song;
@@ -39,7 +40,7 @@ export type BrowserMode = 'live' | 'setlist' | 'browse' | 'manage' | 'project';
 @Component({
   selector: 'app-song-browser',
   standalone: true,
-  imports: [CommonModule, FormsModule, LeaderProfileComponent],
+  imports: [CommonModule, FormsModule, LeaderProfileComponent, SongbookLibraryComponent],
   templateUrl: './song-browser.component.html',
   styleUrl: './song-browser.component.css',
 })
